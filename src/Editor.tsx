@@ -2,13 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { TRANSITIONS, uid, type Project, type TransitionType } from '../shared/types';
 import { fmtTime, layout, totalDuration } from '../shared/timeline';
 import * as ops from '../shared/ops';
-import { api } from './api';
+import { backend } from './backend';
 import { useProject } from './useProject';
 import { Preview } from './Preview';
 import { Timeline, type Selection } from './Timeline';
 import { ExportPanel, Inspector, NotesPanel, ProjectPanel } from './panels';
 
-type Tab = 'props' | 'notes' | 'export';
+type Tab = 'media' | 'props' | 'notes' | 'export';
 
 export function Editor({ slug, onExit }: { slug: string; onExit: () => void }) {
   const [toast, setToast] = useState<string | null>(null);
@@ -28,6 +28,14 @@ export function Editor({ slug, onExit }: { slug: string; onExit: () => void }) {
   const [uploading, setUploading] = useState<string | null>(null);
 
   const total = project ? totalDuration(project) : 0;
+
+  // ao abrir, ajusta o zoom para a timeline inteira caber na tela
+  const fitted = useRef(false);
+  useEffect(() => {
+    if (fitted.current || !project || total <= 0) return;
+    fitted.current = true;
+    setPps(Math.max(5, Math.min(200, (window.innerWidth - 40) / (total + 1))));
+  }, [project, total]);
   const fps = project?.format.fps ?? 30;
 
   const seek = useCallback((t: number) => {
@@ -78,9 +86,14 @@ export function Editor({ slug, onExit }: { slug: string; onExit: () => void }) {
         setCompose((x) => x + 1);
       },
       rename: (clipId: string) => {
-        const c = project?.clips.find((x) => x.id === clipId);
-        const name = window.prompt('Nome do trecho', c?.name ?? '');
-        if (name !== null) update((p) => ops.updateClip(p, clipId, { name: name.trim() || undefined }));
+        // a página do Claude não permite window.prompt: foca o campo de nome em Propriedades
+        setSelection({ kind: 'clip', id: clipId });
+        setTab('props');
+        setTimeout(() => {
+          const el = document.getElementById('clip-name') as HTMLInputElement | null;
+          el?.focus();
+          el?.select();
+        }, 30);
       },
       setTransition: (type: TransitionType) => {
         if (selection?.kind !== 'clip') return showToast('Selecione o trecho que recebe a transição');
@@ -92,7 +105,7 @@ export function Editor({ slug, onExit }: { slug: string; onExit: () => void }) {
         if (!p || !c) return;
         showToast('Procurando silêncios…');
         try {
-          const { silences } = await api.silences(slug, { sourceId: c.sourceId, from: c.in, to: c.out });
+          const silences = await backend.silences(slug, p, c.sourceId, c.in, c.out);
           let info = { removed: 0, pieces: 0 };
           update((cur) => {
             const r = ops.removeSilences(cur, clipId, silences);
@@ -120,7 +133,7 @@ export function Editor({ slug, onExit }: { slug: string; onExit: () => void }) {
     for (const f of Array.from(files)) {
       setUploading(`Enviando ${f.name}…`);
       try {
-        const r = await api.upload(slug, f, (x) => setUploading(`Enviando ${f.name}… ${Math.round(x * 100)}%`));
+        const r = await backend.upload(slug, f, (x) => setUploading(`Enviando ${f.name}… ${Math.round(x * 100)}%`));
         replaceFromServer(r.project);
       } catch (e: any) {
         showToast(`Erro no upload: ${e.message}`);
@@ -185,7 +198,7 @@ export function Editor({ slug, onExit }: { slug: string; onExit: () => void }) {
           {saveState === 'saved' ? 'Salvo' : saveState === 'saving' ? 'Salvando…' : saveState === 'dirty' ? 'Alterado' : 'Erro ao salvar'}
         </span>
         <span className="spacer" />
-        <code className="slug" title="Diga ao Claude o nome do projeto">projects/{slug}</code>
+        <code className="slug" title="Diga ao Claude o nome do projeto">{slug}</code>
       </header>
 
       <aside className="left"><ProjectPanel slug={slug} project={project} update={update} onAddSource={(id) => update((p) => ops.appendSource(p, id))} onUpload={upload} uploading={uploading} /></aside>
@@ -196,13 +209,15 @@ export function Editor({ slug, onExit }: { slug: string; onExit: () => void }) {
 
       <aside className="right">
         <nav className="tabs">
+          <button className={`narrow-only ${tab === 'media' ? 'on' : ''}`} onClick={() => setTab('media')}>Mídia</button>
           <button className={tab === 'props' ? 'on' : ''} onClick={() => setTab('props')}>Propriedades</button>
           <button className={tab === 'notes' ? 'on' : ''} onClick={() => setTab('notes')}>Observações{openNotes ? <span className="badge">{openNotes}</span> : null}</button>
           <button className={tab === 'export' ? 'on' : ''} onClick={() => setTab('export')}>Exportar</button>
         </nav>
+        {tab === 'media' && <ProjectPanel slug={slug} project={project} update={update} onAddSource={(id) => update((p) => ops.appendSource(p, id))} onUpload={upload} uploading={uploading} />}
         {tab === 'props' && <Inspector project={project} selection={selection} time={time} update={update} actions={act} />}
         {tab === 'notes' && <NotesPanel project={project} time={time} selection={selection} update={update} onSeek={seek} composeSignal={compose} />}
-        {tab === 'export' && <ExportPanel slug={slug} flush={flush} />}
+        {tab === 'export' && <ExportPanel slug={slug} flush={flush} name={project.name} />}
       </aside>
 
       <section className="bottom">

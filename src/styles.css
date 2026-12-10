@@ -174,3 +174,28 @@ section.actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .render-item a { color: var(--accent-2); word-break: break-all; }
 
 .toast { position: fixed; bottom: 270px; left: 50%; transform: translateX(-50%); background: #312e81; color: white; padding: 10px 16px; border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.4); z-index: 100; }
+
+/* modo página do Claude e telas estreitas */
+.hint-box { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; color: var(--muted); margin: 0 0 10px; line-height: 1.45; }
+.ask { margin: 0 0 10px; padding: 10px 12px; border-left: 3px solid var(--accent); background: #0c0e12; border-radius: 0 6px 6px 0; line-height: 1.45; }
+p.error { color: #fca5a5; }
+.narrow-only { display: none; }
+.editor { grid-template-rows: 44px minmax(200px, 1fr) minmax(250px, auto); }
+.timeline { min-height: 150px; }
+@media (max-width: 1050px) {
+  .editor { grid-template-columns: minmax(0, 1fr) 300px; grid-template-areas: 'top top' 'center right' 'bottom bottom'; }
+  .left { display: none; }
+  .narrow-only { display: block; }
+  .tabs button { font-size: 12px; }
+}
+@media (max-width: 700px) {
+  body { overflow: auto; }
+  .editor { height: auto; min-height: 100vh; grid-template-columns: minmax(0, 1fr); grid-template-rows: 44px 58vh auto minmax(420px, auto); grid-template-areas: 'top' 'center' 'bottom' 'right'; }
+  .right { border-left: 0; border-top: 1px solid var(--line); }
+  .topbar .slug { display: none; }
+  .toolbar button { padding: 6px 8px; }
+  .toolbar .zoom { display: none; }
+  .toast { bottom: 20px; }
+  .project-list li { grid-template-columns: 1fr auto; }
+  .project-list li code, .project-list li > span.muted:last-child { display: none; }
+}

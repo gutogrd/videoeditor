@@ -5,3 +5,4 @@ projects/*/renders/
 projects/*/.tmp/
 projects/*/frames/
 *.tmp
+dist-artifact/

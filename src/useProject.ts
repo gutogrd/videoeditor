@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Project } from '../shared/types';
-import { api } from './api';
+import { backend } from './backend';
 
 /** Compara projetos ignorando o carimbo de data. */
 const key = (p: Project) => JSON.stringify({ ...p, updatedAt: undefined });
@@ -23,7 +23,7 @@ export function useProject(slug: string, onExternal: (msg: string) => void) {
 
   useEffect(() => {
     let alive = true;
-    api.get(slug).then((p) => {
+    backend.load(slug).then((p) => {
       if (!alive) return;
       lastSent.current = key(p);
       past.current = [];
@@ -90,7 +90,7 @@ export function useProject(slug: string, onExternal: (msg: string) => void) {
     lastSent.current = k;
     setSaveState('saving');
     try {
-      await api.save(slug, p);
+      await backend.save(slug, p);
       setSaveState(dirty.current ? 'dirty' : 'saved');
     } catch {
       setSaveState('error');
@@ -106,15 +106,12 @@ export function useProject(slug: string, onExternal: (msg: string) => void) {
     return () => clearTimeout(t);
   }, [project, flush]);
 
-  // mudanças feitas fora da interface
+  // mudanças feitas fora da interface (pelo Claude)
   useEffect(() => {
-    const hot = import.meta.hot;
-    if (!hot) return;
-    const handler = (data: { slug: string; content: string }) => {
-      if (data.slug !== slug) return;
+    return backend.subscribe(slug, (content) => {
       let incoming: Project;
       try {
-        incoming = JSON.parse(data.content);
+        incoming = JSON.parse(content);
       } catch {
         return;
       }
@@ -129,9 +126,7 @@ export function useProject(slug: string, onExternal: (msg: string) => void) {
         return incoming;
       });
       onExternal('Projeto atualizado pelo Claude');
-    };
-    hot.on('project:changed', handler);
-    return () => hot.off?.('project:changed', handler);
+    });
   }, [slug, onExternal]);
 
   /** Substitui o projeto sem passar pelo salvamento (ex.: resposta do upload, já gravada no disco). */

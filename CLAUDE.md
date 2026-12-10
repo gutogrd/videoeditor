@@ -66,3 +66,20 @@ Quando a pessoa disser "abre a edição X", "aplica as observações" ou algo pa
 - Para testar a interface: Playwright (`require('playwright')`) contra `localhost:5173`.
   O Chromium de teste não decodifica H.264; use vídeos de teste gerados com `ffmpeg -f lavfi`
   e saiba que o preview dos MP4 renderizados não toca nele.
+
+## Modo lateral do Claude (página publicada)
+
+A mesma interface também roda como página do Claude (artifact), para usar na lateral sem rodar
+nada localmente. `npm run build:artifact` gera `dist-artifact/`.
+
+- Artifact atual: slug `aef134c0-c20f-451b-ba4a-6a03345900e1` (Editor de anúncios).
+- Projeto no banco da página: documento `projects/<slug>` = `{ name, updatedAt, content }`, onde
+  `content` é o `project.json` inteiro como string. Renders: `renders/<slug>` = `{ items: [{ file, createdAt }] }`.
+- Mídia e renders são arquivos da própria página, no mesmo caminho do modo local:
+  `projects/<slug>/media/…` e `projects/<slug>/renders/…`.
+- As fontes já trazem `silences` (calculados no import), porque a página não roda FFmpeg.
+
+Fluxo: `db_get projects/<slug>` → gravar o `content` em `projects/<slug>/project.json` local →
+editar/renderizar com a CLI → `db_write` (set, com `ifVersion`) do novo `content`. Para mídia ou
+render novos: montar a pasta da página (dist-artifact + projects/<slug>/media|renders) e publicar
+com `publish_files` em modo patch, só os arquivos novos.

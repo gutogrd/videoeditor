@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { api, type ProjectSummary } from './api';
+import { backend, type ProjectSummary } from './backend';
 import { Editor } from './Editor';
 
-const slugFromHash = () => decodeURIComponent(location.hash.match(/^#\/p\/(.+)$/)?.[1] ?? '');
+const slugFromHash = () => decodeURIComponent(location.hash.replace(/^#(\/p\/)?/, ''));
 
 export function App() {
   const [slug, setSlug] = useState(slugFromHash());
@@ -18,26 +18,32 @@ export function App() {
 function Home() {
   const [list, setList] = useState<ProjectSummary[] | null>(null);
   const [name, setName] = useState('');
+  const [err, setErr] = useState('');
   useEffect(() => {
-    api.list().then(setList).catch(() => setList([]));
+    backend.list().then(setList).catch((e) => { setErr(String(e.message ?? e)); setList([]); });
   }, []);
   const create = async () => {
-    const { slug } = await api.create(name.trim() || 'Novo anúncio');
-    location.hash = `#/p/${slug}`;
+    try {
+      location.hash = await backend.create(name.trim() || 'Novo anúncio');
+    } catch (e: any) {
+      setErr(e.message);
+    }
   };
   return (
     <div className="home">
       <h1>Editor de anúncios</h1>
       <p className="muted">Você marca cortes, nomes, transições e observações; o Claude lê o mesmo projeto e aplica.</p>
-      <div className="new-project">
+      {backend.mode === 'local' && (<div className="new-project">
         <input autoFocus placeholder="Nome do anúncio (ex.: Réveillon - Clinprime - Gancho A)" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && create()} />
         <button className="primary" onClick={create}>Criar projeto</button>
-      </div>
+      </div>)}
+      {backend.mode === 'artifact' && <p className="muted">Para começar uma edição nova, envie os vídeos brutos no chat do Claude.</p>}
+      {err && <p className="error">{err}</p>}
       <ul className="project-list">
         {list === null && <li className="muted">Carregando…</li>}
-        {list?.length === 0 && <li className="muted">Nenhum projeto ainda.</li>}
+        {list?.length === 0 && !err && <li className="muted">Nenhum projeto ainda.</li>}
         {list?.map((p) => (
-          <li key={p.slug} onClick={() => (location.hash = `#/p/${p.slug}`)}>
+          <li key={p.slug} onClick={() => (location.hash = p.slug)}>
             <strong>{p.name}</strong>
             <code>{p.slug}</code>
             <span className="muted">{p.clips} trechos</span>

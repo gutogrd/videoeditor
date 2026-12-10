@@ -43,6 +43,8 @@ export interface Source {
   height: number;
   fps: number;
   hasAudio: boolean;
+  /** silêncios detectados na fonte (preenchido ao importar; usado por "Tirar silêncios") */
+  silences?: { start: number; end: number }[];
 }
 
 export interface Clip {

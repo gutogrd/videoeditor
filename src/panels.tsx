@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { FORMATS, TRANSITIONS, type Clip, type Note, type Project, type TextOverlay, type TransitionType } from '../shared/types';
 import { clipLength, fmtTime } from '../shared/timeline';
-import { api, fileUrl, type RenderJob } from './api';
+import { backend, type RenderFile, type RenderJob } from './backend';
 import type { Selection } from './Timeline';
 
 type Update = (fn: (p: Project) => Project) => void;
@@ -53,7 +53,8 @@ export function ProjectPanel({ slug, project, update, onAddSource, onUpload, upl
       </section>
       <section>
         <h3>Mídia</h3>
-        <div
+        {!backend.canUpload && <p className="hint-box">Para adicionar vídeos, envie os brutos no chat do Claude. Eles aparecem aqui.</p>}
+        {backend.canUpload && <div
           className={`dropzone ${over ? 'over' : ''}`}
           onClick={() => input.current?.click()}
           onDragOver={(e) => { e.preventDefault(); setOver(true); }}
@@ -62,11 +63,11 @@ export function ProjectPanel({ slug, project, update, onAddSource, onUpload, upl
         >
           {uploading ?? 'Arraste vídeos aqui ou clique para escolher'}
           <input ref={input} type="file" accept="video/*,audio/*" multiple hidden onChange={(e) => e.target.files && onUpload(e.target.files)} />
-        </div>
+        </div>}
         <ul className="sources">
           {project.sources.map((s) => (
             <li key={s.id}>
-              <video src={fileUrl(slug, s.file) + '#t=0.5'} preload="metadata" muted />
+              <video src={backend.mediaUrl(slug, s.file) + '#t=0.5'} preload="metadata" muted />
               <div className="src-info">
                 <input
                   className="src-label"
@@ -323,18 +324,19 @@ export function NotesPanel({ project, time, selection, update, onSeek, composeSi
 
 /* ---------------- Exportar ---------------- */
 
-export function ExportPanel({ slug, flush }: { slug: string; flush: () => Promise<void> }) {
+export function ExportPanel({ slug, flush, name }: { slug: string; flush: () => Promise<void>; name: string }) {
   const [job, setJob] = useState<RenderJob>({ state: 'idle', progress: 0 });
-  const [renders, setRenders] = useState<{ file: string; mtime: string }[]>([]);
-  const refresh = () => api.renders(slug).then(setRenders).catch(() => {});
+  const [renders, setRenders] = useState<RenderFile[]>([]);
+  const [copied, setCopied] = useState(false);
+  const refresh = () => backend.renders(slug).then(setRenders).catch(() => {});
   useEffect(() => {
-    api.renderStatus(slug).then(setJob).catch(() => {});
+    backend.renderStatus(slug).then(setJob).catch(() => {});
     refresh();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug]);
   useEffect(() => {
     if (job.state !== 'running') return;
-    const t = setInterval(() => api.renderStatus(slug).then((j) => {
+    const t = setInterval(() => backend.renderStatus(slug).then((j) => {
       setJob(j);
       if (j.state !== 'running') refresh();
     }), 700);
@@ -345,34 +347,58 @@ export function ExportPanel({ slug, flush }: { slug: string; flush: () => Promis
   const start = async () => {
     await flush();
     try {
-      setJob(await api.render(slug));
+      setJob(await backend.render(slug));
     } catch (e: any) {
       setJob({ state: 'error', progress: 0, error: e.message });
     }
   };
+  const ask = `Renderiza o projeto "${name}" (${slug}) e aplica as observações abertas antes.`;
   return (
     <div className="panel-scroll">
       <section>
         <h3>Exportar MP4</h3>
-        <button className="primary big" disabled={job.state === 'running'} onClick={start}>
-          {job.state === 'running' ? `Renderizando… ${Math.round(job.progress * 100)}%` : 'Renderizar vídeo'}
-        </button>
-        {job.state === 'running' && <div className="progress"><div style={{ width: `${job.progress * 100}%` }} /></div>}
-        {job.state === 'error' && <pre className="error">{job.error}</pre>}
-        <small className="muted">H.264 + AAC, pronto para Meta Ads / TikTok. O arquivo fica em projects/{slug}/renders/.</small>
+        {backend.canRender ? (
+          <>
+            <button className="primary big" disabled={job.state === 'running'} onClick={start}>
+              {job.state === 'running' ? `Renderizando… ${Math.round(job.progress * 100)}%` : 'Renderizar vídeo'}
+            </button>
+            {job.state === 'running' && <div className="progress"><div style={{ width: `${job.progress * 100}%` }} /></div>}
+            {job.state === 'error' && <pre className="error">{job.error}</pre>}
+            <small className="muted">H.264 + AAC, pronto para Meta Ads / TikTok. O arquivo fica em projects/{slug}/renders/.</small>
+          </>
+        ) : (
+          <>
+            <p className="hint-box">O render roda do lado do Claude. Peça no chat:</p>
+            <blockquote className="ask">{ask}</blockquote>
+            <button
+              className="primary big"
+              onClick={async () => {
+                await flush();
+                try {
+                  await navigator.clipboard.writeText(ask);
+                  setCopied(true);
+                  setTimeout(() => setCopied(false), 2000);
+                } catch {
+                  /* área de transferência bloqueada: o texto está visível acima */
+                }
+              }}
+            >
+              {copied ? 'Copiado ✓' : 'Copiar pedido'}
+            </button>
+          </>
+        )}
       </section>
-      {renders.length > 0 && (
-        <section>
-          <h3>Renderizados</h3>
-          {renders.map((r, i) => (
-            <div key={r.file} className="render-item">
-              {i === 0 && <video src={fileUrl(slug, r.file)} controls preload="metadata" />}
-              <a href={fileUrl(slug, r.file)} download>{r.file.replace('renders/', '')}</a>
-              <small className="muted">{new Date(r.mtime).toLocaleString('pt-BR')}</small>
-            </div>
-          ))}
-        </section>
-      )}
+      <section>
+        <div className="row spread"><h3>Renderizados</h3><button onClick={refresh}>Atualizar</button></div>
+        {!renders.length && <small className="muted">Nenhum vídeo exportado ainda.</small>}
+        {renders.map((r, i) => (
+          <div key={r.file} className="render-item">
+            {i === 0 && <video src={r.url} controls preload="metadata" />}
+            {backend.canRender ? <a href={r.url} download>{r.file.replace('renders/', '')}</a> : <span>{r.file.replace('renders/', '')}</span>}
+            <small className="muted">{new Date(r.mtime).toLocaleString('pt-BR')}</small>
+          </div>
+        ))}
+      </section>
     </div>
   );
 }

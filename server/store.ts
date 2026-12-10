@@ -114,6 +114,7 @@ export async function addSource(slug: string, fileName: string, label?: string):
   const rel = path.posix.join('media', fileName);
   const abs = path.join(projectDir(slug), rel);
   const meta = await probe(abs);
+  const silences = meta.hasAudio ? await detectSilences(abs).catch(() => []) : [];
   const p = readProject(slug);
   const existing = p.sources.find((s) => s.file === rel);
   const source: Source = {
@@ -121,6 +122,7 @@ export async function addSource(slug: string, fileName: string, label?: string):
     file: rel,
     label: label ?? existing?.label ?? path.parse(fileName).name,
     ...meta,
+    silences: silences.map((s) => ({ start: Math.round(s.start * 1000) / 1000, end: Math.round(s.end * 1000) / 1000 })),
   };
   p.sources = existing ? p.sources.map((s) => (s.id === source.id ? source : s)) : [...p.sources, source];
   writeProject(slug, p);

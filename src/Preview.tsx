@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Project } from '../shared/types';
 import { layout, locate, totalDuration } from '../shared/timeline';
-import { fileUrl } from './api';
+import { backend } from './backend';
 
 interface Props {
   slug: string;
@@ -128,7 +128,7 @@ export function Preview({ slug, project, time, playing, onTime, onEnd }: Props) 
               if (el) videos.current.set(s.id, el);
               else videos.current.delete(s.id);
             }}
-            src={fileUrl(slug, s.file)}
+            src={backend.mediaUrl(slug, s.file)}
             preload="auto"
             playsInline
             style={{

@@ -1,0 +1,200 @@
+{
+  "version": 1,
+  "name": "Réveillon · dentes fixos (exemplo)",
+  "brief": "EXEMPLO com vídeos simulados. Roteiro: Promessa de Réveillon (CASUAL), vertical 25–30 s. Rosto no 1º quadro. Não prometer prazo nem condição de pagamento. CTA: falar com a CRC pelo botão.",
+  "format": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30
+  },
+  "sources": [
+    {
+      "id": "s5fejml",
+      "file": "media/gancho-a.mp4",
+      "label": "Gancho A",
+      "duration": 5.5,
+      "width": 720,
+      "height": 1280,
+      "fps": 30,
+      "hasAudio": true,
+      "silences": [
+        {
+          "start": 0,
+          "end": 0.619
+        },
+        {
+          "start": 4.608,
+          "end": 5.504
+        }
+      ]
+    },
+    {
+      "id": "s6ydmop",
+      "file": "media/gancho-b.mp4",
+      "label": "Gancho B",
+      "duration": 4.5,
+      "width": 720,
+      "height": 1280,
+      "fps": 30,
+      "hasAudio": true,
+      "silences": [
+        {
+          "start": 0,
+          "end": 0.512
+        },
+        {
+          "start": 3.605,
+          "end": 4.501
+        }
+      ]
+    },
+    {
+      "id": "sdjimb7",
+      "file": "media/fala.mp4",
+      "label": "Desenvolvimento",
+      "duration": 14,
+      "width": 720,
+      "height": 1280,
+      "fps": 30,
+      "hasAudio": true,
+      "silences": [
+        {
+          "start": 0,
+          "end": 0.405
+        },
+        {
+          "start": 5.013,
+          "end": 6.72
+        },
+        {
+          "start": 10.219,
+          "end": 11.413
+        },
+        {
+          "start": 13.312,
+          "end": 14.016
+        }
+      ]
+    },
+    {
+      "id": "stmqu70",
+      "file": "media/broll-escaneamento.mp4",
+      "label": "B-roll escaneamento",
+      "duration": 5,
+      "width": 1280,
+      "height": 720,
+      "fps": 30,
+      "hasAudio": false,
+      "silences": []
+    },
+    {
+      "id": "sbaeaf3",
+      "file": "media/cta.mp4",
+      "label": "CTA",
+      "duration": 5,
+      "width": 720,
+      "height": 1280,
+      "fps": 30,
+      "hasAudio": true,
+      "silences": [
+        {
+          "start": 0,
+          "end": 0.405
+        },
+        {
+          "start": 4.309,
+          "end": 5.013
+        }
+      ]
+    }
+  ],
+  "clips": [
+    {
+      "id": "c1",
+      "sourceId": "s5fejml",
+      "in": 0.5,
+      "out": 4.7,
+      "name": "Gancho A"
+    },
+    {
+      "id": "c2",
+      "sourceId": "sdjimb7",
+      "in": 0.3,
+      "out": 13.4,
+      "name": "Desenvolvimento"
+    },
+    {
+      "id": "c3",
+      "sourceId": "stmqu70",
+      "in": 0.5,
+      "out": 3.5,
+      "name": "B-roll escaneamento",
+      "transition": {
+        "type": "fade",
+        "duration": 0.3
+      }
+    },
+    {
+      "id": "c4",
+      "sourceId": "sbaeaf3",
+      "in": 0.3,
+      "out": 4.4,
+      "name": "CTA",
+      "transition": {
+        "type": "fadeblack",
+        "duration": 0.3
+      }
+    }
+  ],
+  "texts": [
+    {
+      "id": "t1",
+      "text": "Promessa de Réveillon",
+      "start": 0,
+      "end": 4.2,
+      "position": "top",
+      "size": 64,
+      "color": "#ffffff",
+      "background": "#be123ccc"
+    },
+    {
+      "id": "t2",
+      "text": "Agende sua avaliação",
+      "start": 20,
+      "end": 23.6,
+      "position": "bottom",
+      "size": 60,
+      "color": "#ffffff",
+      "background": "#16a34acc"
+    }
+  ],
+  "notes": [
+    {
+      "id": "n1",
+      "time": 0.5,
+      "text": "Quero testar esse mesmo vídeo com o Gancho B também",
+      "author": "user",
+      "status": "open",
+      "createdAt": "2026-12-10T11:10:22.647Z"
+    },
+    {
+      "id": "n2",
+      "time": 8.9,
+      "end": 10.6,
+      "clipId": "c2",
+      "text": "Tem um respiro longo aqui, tira",
+      "author": "user",
+      "status": "open",
+      "createdAt": "2026-12-10T11:10:22.647Z"
+    },
+    {
+      "id": "n3",
+      "time": 17.6,
+      "text": "Sugestão: um texto curto no B-roll (\"Escaneamento 3D, sem massinha\") para segurar a atenção.",
+      "author": "claude",
+      "status": "open",
+      "createdAt": "2026-12-10T11:10:22.647Z"
+    }
+  ],
+  "updatedAt": "2026-12-10T11:10:22.615Z"
+}
