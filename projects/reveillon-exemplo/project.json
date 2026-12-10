@@ -50,7 +50,7 @@
     },
     {
       "id": "sdjimb7",
-      "file": "media/fala.mp4",
+      "file": "media/fala-v2.mp4",
       "label": "Desenvolvimento",
       "duration": 14,
       "width": 720,
@@ -131,6 +131,20 @@
       "id": "c2",
       "sourceId": "sdjimb7",
       "in": 0.3,
+      "out": 5.213,
+      "name": "Desenvolvimento"
+    },
+    {
+      "id": "chbtlzx",
+      "sourceId": "sdjimb7",
+      "in": 6.52,
+      "out": 10.419,
+      "name": "Desenvolvimento"
+    },
+    {
+      "id": "c4tkhkb",
+      "sourceId": "sdjimb7",
+      "in": 11.213,
       "out": 13.4,
       "name": "Desenvolvimento"
     },
@@ -171,8 +185,8 @@
     {
       "id": "t2",
       "text": "Agende sua avaliação",
-      "start": 24.2,
-      "end": 27.8,
+      "start": 22.1,
+      "end": 25.7,
       "position": "bottom",
       "size": 60,
       "color": "#ffffff",
@@ -185,18 +199,19 @@
       "time": 0.5,
       "text": "Quero testar esse mesmo vídeo com o Gancho B também",
       "author": "user",
-      "status": "open",
-      "createdAt": "2026-12-10T11:10:22.647Z"
+      "status": "done",
+      "createdAt": "2026-12-10T11:10:22.647Z",
+      "reply": "Renderizei uma versão com o Gancho B no lugar do A: \"versao-3-gancho-b\" em Exportar. A timeline segue com o Gancho A."
     },
     {
       "id": "n2",
-      "time": 8.9,
-      "end": 10.6,
+      "time": 9.11,
       "clipId": "c2",
       "text": "Tem um respiro longo aqui, tira",
       "author": "user",
-      "status": "open",
-      "createdAt": "2026-12-10T11:10:22.647Z"
+      "status": "done",
+      "createdAt": "2026-12-10T11:10:22.647Z",
+      "reply": "Tirei os dois respiros longos do Desenvolvimento (1,3 s e 0,8 s), mantendo 0,2 s antes e depois de cada frase."
     },
     {
       "id": "n3",
@@ -209,13 +224,22 @@
     },
     {
       "id": "n4",
-      "time": 17.5,
+      "time": 15.4,
       "clipId": "c3",
       "author": "claude",
       "status": "open",
       "createdAt": "2026-12-10T13:24:26.800Z",
       "text": "Animação ilustrativa da restauração (sem paciente real), 7,2 s. Se ficar longa, dá para cortar a etapa do polimento ou acelerar."
+    },
+    {
+      "id": "nm5vqmj",
+      "time": 10.4,
+      "text": "Troca o parece por é um passo grande demais. reduz de 13.1s pra 11s",
+      "author": "user",
+      "status": "done",
+      "createdAt": "2026-12-10T13:27:53.626Z",
+      "reply": "Troquei para \"É um passo GRANDE demais\" (take de exemplo regerado; em vídeo real precisaria regravar) e o Desenvolvimento caiu de 13,1 s para 11,0 s."
     }
   ],
-  "updatedAt": "2026-12-10T13:24:25.667Z"
+  "updatedAt": "2026-12-10T13:29:46.934Z"
 }
