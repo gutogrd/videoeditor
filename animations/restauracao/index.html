@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<title>Animação: restauração de dente</title>
+<!--
+  Animação ilustrativa (sem paciente real) de uma restauração em resina, 9:16.
+  Quadro a quadro: window.render(t) desenha o instante t (s). Gerar o MP4:
+  node animations/render.cjs animations/restauracao/index.html saida.mp4
+-->
+<style>
+  html, body { margin: 0; background: #071a20; }
+  svg { display: block; width: 720px; height: 1280px; }
+  text { font-family: Inter, 'DejaVu Sans', Arial, sans-serif; }
+</style>
+</head>
+<body>
+<svg id="s" viewBox="0 0 720 1280" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="42%" r="75%">
+      <stop offset="0" stop-color="#145566" />
+      <stop offset="0.55" stop-color="#0b3440" />
+      <stop offset="1" stop-color="#061a20" />
+    </radialGradient>
+    <linearGradient id="enamel" x1="0" y1="0" x2="1" y2="0.35">
+      <stop offset="0" stop-color="#ffffff" />
+      <stop offset="0.45" stop-color="#f7f3ea" />
+      <stop offset="1" stop-color="#dcd3c2" />
+    </linearGradient>
+    <linearGradient id="root" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#efe3c8" />
+      <stop offset="1" stop-color="#d8c49c" />
+    </linearGradient>
+    <linearGradient id="gum" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f29aa8" />
+      <stop offset="0.18" stop-color="#dc5f76" />
+      <stop offset="0.55" stop-color="#a8344d" stop-opacity="0.85" />
+      <stop offset="1" stop-color="#7a2238" stop-opacity="0" />
+    </linearGradient>
+    <radialGradient id="decay" cx="45%" cy="40%" r="65%">
+      <stop offset="0" stop-color="#20130b" />
+      <stop offset="0.6" stop-color="#3d2617" />
+      <stop offset="1" stop-color="#8a6440" />
+    </radialGradient>
+    <radialGradient id="prep" cx="50%" cy="35%" r="70%">
+      <stop offset="0" stop-color="#f6e4d4" />
+      <stop offset="0.7" stop-color="#e2bfa6" />
+      <stop offset="1" stop-color="#b98b6e" />
+    </radialGradient>
+    <linearGradient id="resin" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fffdf6" />
+      <stop offset="1" stop-color="#efe6d2" />
+    </linearGradient>
+    <linearGradient id="beam" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7cc4ff" stop-opacity="0.85" />
+      <stop offset="1" stop-color="#3b82f6" stop-opacity="0" />
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop offset="0" stop-color="#93c5fd" stop-opacity="0.9" />
+      <stop offset="1" stop-color="#3b82f6" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="shine" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#fff" stop-opacity="0" />
+      <stop offset="0.5" stop-color="#fff" stop-opacity="0.95" />
+      <stop offset="1" stop-color="#fff" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#9aa4ad" />
+      <stop offset="0.5" stop-color="#eef2f5" />
+      <stop offset="1" stop-color="#7d8790" />
+    </linearGradient>
+
+    <path id="toothPath" d="M200 520 C200 430 240 380 290 385 C320 388 335 420 360 420 C385 420 400 388 430 385 C480 380 520 430 520 520 C520 600 505 660 490 720 C480 780 470 850 460 930 C452 1000 430 1050 412 1040 C395 1030 395 960 385 880 C378 830 368 800 360 800 C352 800 342 830 335 880 C325 960 325 1030 308 1040 C290 1050 268 1000 260 930 C250 850 240 780 230 720 C215 660 200 600 200 520 Z" />
+    <path id="cavityPath" d="M330 470 C345 448 392 446 412 462 C432 478 436 510 424 532 C412 556 380 566 356 558 C330 550 312 528 314 504 C315 490 320 480 330 470 Z" />
+    <clipPath id="toothClip"><use href="#toothPath" /></clipPath>
+    <clipPath id="cavityClip"><use href="#cavityPath" /></clipPath>
+    <symbol id="spark" viewBox="-10 -10 20 20"><path d="M0 -10 C1.2 -2 2 -1.2 10 0 C2 1.2 1.2 2 0 10 C-1.2 2 -2 1.2 -10 0 C-2 -1.2 -1.2 -2 0 -10 Z" fill="#fff" /></symbol>
+  </defs>
+
+  <rect width="720" height="1280" fill="url(#bg)" />
+  <circle cx="360" cy="600" r="330" fill="#1f7a8c" opacity="0.18" />
+
+  <g id="scene">
+    <!-- dente -->
+    <g id="tooth">
+      <use href="#toothPath" fill="url(#root)" />
+      <g clip-path="url(#toothClip)">
+        <rect x="180" y="360" width="360" height="400" fill="url(#enamel)" />
+        <path d="M200 700 C280 735 440 735 520 700 L520 800 L200 800 Z" fill="#e9dcc0" opacity="0.6" />
+        <ellipse cx="262" cy="520" rx="26" ry="95" fill="#fff" opacity="0.55" />
+        <ellipse cx="470" cy="560" rx="22" ry="120" fill="#b8ab93" opacity="0.25" />
+        <!-- cárie / preparo / resina -->
+        <g id="cavity">
+          <use id="prepFill" href="#cavityPath" fill="url(#prep)" />
+          <use id="decayFill" href="#cavityPath" fill="url(#decay)" />
+          <g clip-path="url(#cavityClip)">
+            <rect id="resinFill" x="300" y="570" width="140" height="0" fill="url(#resin)" />
+            <rect id="resinLine" x="300" y="570" width="140" height="3" fill="#fff" opacity="0" />
+          </g>
+          <use id="cavityEdge" href="#cavityPath" fill="none" stroke="#6b4a2c" stroke-width="3" opacity="0.9" />
+        </g>
+        <rect id="cureTint" x="180" y="360" width="360" height="420" fill="#60a5fa" opacity="0" />
+        <rect id="shineBand" x="-120" y="300" width="120" height="900" fill="url(#shine)" transform="rotate(18 360 600)" opacity="0" />
+      </g>
+      <use href="#toothPath" fill="none" stroke="#c9bda6" stroke-width="2" opacity="0.7" />
+    </g>
+
+    <!-- gengiva por cima das raízes -->
+    <path d="M150 760 C210 735 250 790 300 770 C330 758 345 790 360 790 C375 790 390 758 420 770 C470 790 510 735 570 760 L600 1080 C520 1110 200 1110 120 1080 Z" fill="url(#gum)" opacity="0.93" />
+    <path d="M150 760 C210 735 250 790 300 770 C330 758 345 790 360 790 C375 790 390 758 420 770 C470 790 510 735 570 760" fill="none" stroke="#ffb3bf" stroke-width="5" opacity="0.6" stroke-linecap="round" />
+
+    <!-- partículas da remoção -->
+    <g id="particles"></g>
+
+    <!-- broca -->
+    <g id="drill" opacity="0">
+      <g transform="rotate(-38)">
+        <rect x="-9" y="-330" width="18" height="300" rx="7" fill="url(#metal)" />
+        <rect x="-16" y="-520" width="32" height="200" rx="12" fill="#cbd5e1" />
+        <rect x="-16" y="-430" width="32" height="10" fill="#94a3b8" />
+        <path d="M-6 -32 L6 -32 L3 -4 Q0 4 -3 -4 Z" fill="#64748b" />
+      </g>
+    </g>
+
+    <!-- espátula -->
+    <g id="spatula" opacity="0">
+      <g transform="rotate(32)">
+        <rect x="-7" y="-380" width="14" height="330" rx="6" fill="url(#metal)" />
+        <path d="M-14 -52 Q0 -60 14 -52 L10 -6 Q0 6 -10 -6 Z" fill="#e2e8f0" stroke="#94a3b8" stroke-width="2" />
+      </g>
+    </g>
+
+    <!-- fotopolimerizador -->
+    <g id="curer" opacity="0">
+      <path d="M335 230 L385 230 L470 560 L250 560 Z" fill="url(#beam)" id="beamCone" />
+      <circle id="cureGlow" cx="370" cy="505" r="120" fill="url(#glow)" />
+      <rect x="318" y="120" width="84" height="120" rx="20" fill="#e5e7eb" />
+      <rect x="330" y="212" width="60" height="26" rx="8" fill="#1e3a8a" />
+      <rect x="352" y="20" width="16" height="110" rx="6" fill="#d1d5db" />
+    </g>
+
+    <!-- brilhos finais -->
+    <g id="sparks">
+      <use href="#spark" x="430" y="395" width="90" height="90" opacity="0" />
+      <use href="#spark" x="222" y="445" width="64" height="64" opacity="0" />
+      <use href="#spark" x="476" y="585" width="52" height="52" opacity="0" />
+      <use href="#spark" x="290" y="360" width="44" height="44" opacity="0" />
+    </g>
+  </g>
+
+  <!-- legenda da etapa -->
+  <g id="caption" transform="translate(360 1190)">
+    <rect id="capBox" x="-250" y="-46" width="500" height="80" rx="40" fill="#ffffff" opacity="0.96" />
+    <text id="capNum" x="-205" y="8" font-size="26" font-weight="700" fill="#0e7490" text-anchor="middle"></text>
+    <text id="capText" x="20" y="10" font-size="34" font-weight="700" fill="#0f172a" text-anchor="middle"></text>
+  </g>
+  <g id="dots" transform="translate(360 1110)"></g>
+</svg>
+
+<script>
+{
+  const $ = (id) => document.getElementById(id);
+  const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+  const seg = (t, a, b) => clamp((t - a) / (b - a));
+  const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+  const out = (x) => 1 - Math.pow(1 - x, 3);
+
+  const STEPS = [
+    { at: 0.0, n: '', text: 'Cárie no dente' },
+    { at: 1.3, n: '1', text: 'Remoção da cárie' },
+    { at: 2.7, n: '2', text: 'Resina na cor do dente' },
+    { at: 4.2, n: '3', text: 'Fotopolimerização' },
+    { at: 5.3, n: '4', text: 'Polimento' },
+    { at: 6.3, n: '✓', text: 'Dente restaurado' },
+  ];
+  window.DURATION = 8.0;
+
+  const dots = $('dots');
+  dots.innerHTML = STEPS.slice(1).map((_, i) => `<circle cx="${(i - 2) * 34}" cy="0" r="8" />`).join('');
+
+  // partículas fixas (determinísticas)
+  const P = Array.from({ length: 22 }, (_, i) => {
+    const r = Math.sin(i * 12.9898) * 43758.5453;
+    const f = r - Math.floor(r);
+    const g = (Math.sin(i * 78.233) * 12345.678) % 1;
+    return { a: -2.6 + f * 2.2, v: 160 + Math.abs(g) * 260, s: 3 + (i % 4) * 2, d: (i % 7) * 0.07 };
+  });
+  $('particles').innerHTML = P.map(() => '<circle r="4" fill="#3d2617" />').join('');
+  const pEls = [...$('particles').children];
+
+  window.render = (t) => {
+    // entrada: zoom suave
+    const intro = out(seg(t, 0, 0.9));
+    const sc = (0.88 + 0.12 * intro) * 1.12;
+    $('scene').setAttribute('transform', `translate(360 600) scale(${sc}) translate(-360 -600)`);
+    $('scene').setAttribute('opacity', intro.toFixed(3));
+
+    // 1 · remoção: broca entra, cárie some, preparo aparece
+    const dIn = ease(seg(t, 1.3, 1.7));
+    const dOut = ease(seg(t, 2.45, 2.75));
+    const drillOn = dIn * (1 - dOut);
+    const jitter = t > 1.6 && t < 2.5 ? Math.sin(t * 90) * 2.2 : 0;
+    const dx = 372 + 260 * (1 - dIn) + 260 * dOut + jitter;
+    const dy = 500 - 200 * (1 - dIn) - 200 * dOut;
+    $('drill').setAttribute('opacity', drillOn.toFixed(3));
+    $('drill').setAttribute('transform', `translate(${dx} ${dy})`);
+    const clean = ease(seg(t, 1.65, 2.5));
+    $('decayFill').setAttribute('opacity', (1 - clean).toFixed(3));
+    $('cavityEdge').setAttribute('stroke', clean > 0.5 ? '#b98b6e' : '#6b4a2c');
+    pEls.forEach((el, i) => {
+      const p = P[i];
+      const k = seg(t, 1.65 + p.d, 2.35 + p.d);
+      const on = k > 0 && k < 1;
+      el.setAttribute('opacity', on ? (1 - k).toFixed(2) : 0);
+      el.setAttribute('r', p.s);
+      el.setAttribute('cx', 372 + Math.cos(p.a) * p.v * k);
+      el.setAttribute('cy', 500 + Math.sin(p.a) * p.v * k + 220 * k * k);
+    });
+
+    // 2 · resina: espátula entra, preenchimento sobe em camadas
+    const sIn = ease(seg(t, 2.7, 3.0));
+    const sOut = ease(seg(t, 4.0, 4.25));
+    const spOn = sIn * (1 - sOut);
+    const fill = seg(t, 3.0, 3.95);
+    const layered = Math.min(1, Math.floor(fill * 3) / 3 + ease((fill * 3) % 1) / 3);
+    const sway = Math.sin(t * 9) * 10 * (fill > 0 && fill < 1 ? 1 : 0);
+    $('spatula').setAttribute('opacity', spOn.toFixed(3));
+    $('spatula').setAttribute('transform', `translate(${360 - 220 * (1 - sIn) + sway - 200 * sOut} ${560 - 110 * layered - 220 * (1 - sIn) - 200 * sOut})`);
+    const h = 125 * (fill >= 1 ? 1 : layered);
+    $('resinFill').setAttribute('y', (570 - h).toFixed(1));
+    $('resinFill').setAttribute('height', h.toFixed(1));
+    $('resinLine').setAttribute('y', (570 - h).toFixed(1));
+    $('resinLine').setAttribute('opacity', fill > 0 && fill < 1 ? 0.9 : 0);
+
+    // 3 · fotopolimerização: luz azul pulsando
+    const cIn = ease(seg(t, 4.2, 4.45));
+    const cOut = ease(seg(t, 5.1, 5.35));
+    const cureOn = cIn * (1 - cOut);
+    const pulse = 0.75 + 0.25 * Math.sin(t * 18);
+    $('curer').setAttribute('opacity', cureOn.toFixed(3));
+    $('curer').setAttribute('transform', `translate(0 ${-140 * (1 - cIn) - 140 * cOut})`);
+    $('cureGlow').setAttribute('opacity', (pulse * cureOn).toFixed(3));
+    $('cureTint').setAttribute('opacity', (0.16 * cureOn * pulse).toFixed(3));
+
+    // 4 · polimento: resina funde com o esmalte, brilho atravessa o dente
+    const blend = ease(seg(t, 5.3, 6.1));
+    $('resinFill').setAttribute('opacity', (1 - blend * 0.9).toFixed(3));
+    $('prepFill').setAttribute('opacity', (1 - blend).toFixed(3));
+    $('cavityEdge').setAttribute('opacity', (0.9 * (1 - blend)).toFixed(3));
+    const sw = ease(seg(t, 5.4, 6.3));
+    $('shineBand').setAttribute('x', (-140 + 980 * sw).toFixed(1));
+    $('shineBand').setAttribute('opacity', sw > 0 && sw < 1 ? 0.9 : 0);
+
+    // resultado: brilhos
+    [...$('sparks').children].forEach((el, i) => {
+      const k = seg(t, 6.3 + i * 0.12, 7.1 + i * 0.12);
+      const a = Math.sin(Math.PI * k);
+      const s = 0.4 + 0.8 * a;
+      const x = +el.getAttribute('x'), y = +el.getAttribute('y'), w = +el.getAttribute('width');
+      el.setAttribute('opacity', a.toFixed(3));
+      el.setAttribute('transform', `translate(${x + w / 2} ${y + w / 2}) scale(${s}) rotate(${k * 45}) translate(${-(x + w / 2)} ${-(y + w / 2)})`);
+    });
+
+    // legenda e progresso
+    let cur = 0;
+    STEPS.forEach((s, i) => { if (t >= s.at) cur = i; });
+    const step = STEPS[cur];
+    const since = t - step.at;
+    const pop = out(clamp(since / 0.35));
+    $('capNum').textContent = step.n;
+    $('capText').textContent = step.text;
+    $('capText').setAttribute('x', step.n ? 20 : 0);
+    $('capBox').setAttribute('fill', cur === STEPS.length - 1 ? '#22c55e' : '#ffffff');
+    $('capText').setAttribute('fill', cur === STEPS.length - 1 ? '#ffffff' : '#0f172a');
+    $('capNum').setAttribute('fill', cur === STEPS.length - 1 ? '#ffffff' : '#0e7490');
+    $('caption').setAttribute('transform', `translate(360 ${1190 + 30 * (1 - pop)})`);
+    $('caption').setAttribute('opacity', (pop * intro).toFixed(3));
+    [...dots.children].forEach((c, i) => {
+      const done = cur >= i + 1;
+      c.setAttribute('fill', done ? '#5eead4' : '#ffffff');
+      c.setAttribute('opacity', done ? 1 : 0.3);
+      c.setAttribute('r', cur === i + 1 ? 11 : 8);
+    });
+    $('dots').setAttribute('opacity', intro.toFixed(3));
+  };
+
+  // tocando sozinho quando aberto no navegador (o gerador de vídeo chama render(t) direto)
+  if (!window.__frameMode) {
+    const t0 = performance.now();
+    const loop = (now) => {
+      window.render(((now - t0) / 1000) % (window.DURATION + 0.8));
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+  } else window.render(0);
+}
+</script>
+</body>
+</html>

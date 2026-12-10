@@ -106,6 +106,17 @@
           "end": 5.013
         }
       ]
+    },
+    {
+      "id": "snbhgge",
+      "file": "media/restauracao-dente.mp4",
+      "label": "Animação restauração",
+      "duration": 8,
+      "width": 1080,
+      "height": 1920,
+      "fps": 30,
+      "hasAudio": false,
+      "silences": []
     }
   ],
   "clips": [
@@ -125,10 +136,10 @@
     },
     {
       "id": "c3",
-      "sourceId": "stmqu70",
-      "in": 0.5,
-      "out": 3.5,
-      "name": "B-roll escaneamento",
+      "sourceId": "snbhgge",
+      "in": 0.6,
+      "out": 7.8,
+      "name": "Animação restauração",
       "transition": {
         "type": "fade",
         "duration": 0.3
@@ -160,8 +171,8 @@
     {
       "id": "t2",
       "text": "Agende sua avaliação",
-      "start": 20,
-      "end": 23.6,
+      "start": 24.2,
+      "end": 27.8,
       "position": "bottom",
       "size": 60,
       "color": "#ffffff",
@@ -192,9 +203,19 @@
       "time": 17.6,
       "text": "Sugestão: um texto curto no B-roll (\"Escaneamento 3D, sem massinha\") para segurar a atenção.",
       "author": "claude",
+      "status": "done",
+      "createdAt": "2026-12-10T11:10:22.647Z",
+      "reply": "Troquei o B-roll do escaneamento pela animação da restauração, que já explica as etapas na tela. O escaneamento continua em Mídia."
+    },
+    {
+      "id": "n4",
+      "time": 17.5,
+      "clipId": "c3",
+      "author": "claude",
       "status": "open",
-      "createdAt": "2026-12-10T11:10:22.647Z"
+      "createdAt": "2026-12-10T13:24:26.800Z",
+      "text": "Animação ilustrativa da restauração (sem paciente real), 7,2 s. Se ficar longa, dá para cortar a etapa do polimento ou acelerar."
     }
   ],
-  "updatedAt": "2026-12-10T11:10:22.615Z"
+  "updatedAt": "2026-12-10T13:24:25.667Z"
 }

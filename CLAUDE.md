@@ -83,3 +83,11 @@ Fluxo: `db_get projects/<slug>` → gravar o `content` em `projects/<slug>/proje
 editar/renderizar com a CLI → `db_write` (set, com `ifVersion`) do novo `content`. Para mídia ou
 render novos: montar a pasta da página (dist-artifact + projects/<slug>/media|renders) e publicar
 com `publish_files` em modo patch, só os arquivos novos.
+
+## Animações (B-roll ilustrativo)
+
+`animations/<nome>/index.html` é uma animação em SVG que expõe `window.render(t)` e
+`window.DURATION`. Aberta no navegador, ela toca sozinha. Para gerar o MP4 9:16 (1080x1920):
+`node animations/render.cjs animations/<nome>/index.html saida.mp4`, depois `cli import` no projeto.
+Sempre ilustração, nunca paciente real. Existente: `restauracao` (cárie → remoção → resina →
+fotopolimerização → polimento → resultado, 8 s).
