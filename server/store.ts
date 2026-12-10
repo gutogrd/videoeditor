@@ -1,0 +1,155 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { emptyProject, uid, type Project, type Source } from '../shared/types';
+
+export const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+export const PROJECTS_DIR = path.join(ROOT, 'projects');
+
+export function slugify(name: string): string {
+  return (
+    name
+      .normalize('NFD')
+      .replace(/[̀-ͯ]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 60) || 'projeto'
+  );
+}
+
+export function projectDir(slug: string): string {
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(slug)) throw new Error(`slug inválido: ${slug}`);
+  return path.join(PROJECTS_DIR, slug);
+}
+
+export function projectFile(slug: string): string {
+  return path.join(projectDir(slug), 'project.json');
+}
+
+export function listProjects(): { slug: string; name: string; updatedAt?: string; clips: number; openNotes: number }[] {
+  if (!fs.existsSync(PROJECTS_DIR)) return [];
+  return fs
+    .readdirSync(PROJECTS_DIR, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && fs.existsSync(path.join(PROJECTS_DIR, d.name, 'project.json')))
+    .map((d) => {
+      const p = readProject(d.name);
+      return {
+        slug: d.name,
+        name: p.name,
+        updatedAt: p.updatedAt,
+        clips: p.clips.length,
+        openNotes: p.notes.filter((n) => n.status === 'open').length,
+      };
+    })
+    .sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''));
+}
+
+export function readProject(slug: string): Project {
+  return JSON.parse(fs.readFileSync(projectFile(slug), 'utf8')) as Project;
+}
+
+export function serialize(p: Project): string {
+  return JSON.stringify(p, null, 2) + '\n';
+}
+
+export function writeProject(slug: string, p: Project, touch = true): string {
+  if (touch) p.updatedAt = new Date().toISOString();
+  const text = serialize(p);
+  const file = projectFile(slug);
+  const tmp = file + '.tmp';
+  fs.writeFileSync(tmp, text);
+  fs.renameSync(tmp, file);
+  return text;
+}
+
+export function createProject(name: string, slug = slugify(name)): string {
+  let s = slug;
+  let i = 2;
+  while (fs.existsSync(projectDir(s))) s = `${slug}-${i++}`;
+  fs.mkdirSync(path.join(projectDir(s), 'media'), { recursive: true });
+  fs.mkdirSync(path.join(projectDir(s), 'renders'), { recursive: true });
+  writeProject(s, emptyProject(name));
+  return s;
+}
+
+export function run(cmd: string, args: string[]): Promise<{ stdout: string; stderr: string; code: number }> {
+  return new Promise((resolve, reject) => {
+    const p = spawn(cmd, args);
+    let stdout = '';
+    let stderr = '';
+    p.stdout.on('data', (d) => (stdout += d));
+    p.stderr.on('data', (d) => (stderr += d));
+    p.on('error', reject);
+    p.on('close', (code) => resolve({ stdout, stderr, code: code ?? 1 }));
+  });
+}
+
+export async function probe(file: string): Promise<Omit<Source, 'id' | 'file' | 'label'>> {
+  const r = await run('ffprobe', ['-v', 'error', '-print_format', 'json', '-show_streams', '-show_format', file]);
+  if (r.code !== 0) throw new Error(`ffprobe falhou: ${r.stderr}`);
+  const info = JSON.parse(r.stdout);
+  const v = info.streams.find((s: any) => s.codec_type === 'video');
+  const a = info.streams.find((s: any) => s.codec_type === 'audio');
+  if (!v) throw new Error('arquivo sem trilha de vídeo');
+  let width = v.width;
+  let height = v.height;
+  // vídeos de celular gravados em pé costumam vir com rotação nos metadados
+  const rot = Math.abs(
+    Number(v.tags?.rotate ?? v.side_data_list?.find((s: any) => s.rotation !== undefined)?.rotation ?? 0),
+  );
+  if (rot === 90 || rot === 270) [width, height] = [height, width];
+  const [n, d] = String(v.avg_frame_rate || v.r_frame_rate || '30/1').split('/').map(Number);
+  return {
+    duration: Number(info.format.duration ?? v.duration ?? 0),
+    width,
+    height,
+    fps: d ? Math.round((n / d) * 100) / 100 : 30,
+    hasAudio: !!a,
+  };
+}
+
+/** Registra um arquivo que já está em projects/<slug>/media como fonte do projeto. */
+export async function addSource(slug: string, fileName: string, label?: string): Promise<Source> {
+  const rel = path.posix.join('media', fileName);
+  const abs = path.join(projectDir(slug), rel);
+  const meta = await probe(abs);
+  const p = readProject(slug);
+  const existing = p.sources.find((s) => s.file === rel);
+  const source: Source = {
+    id: existing?.id ?? uid('s'),
+    file: rel,
+    label: label ?? existing?.label ?? path.parse(fileName).name,
+    ...meta,
+  };
+  p.sources = existing ? p.sources.map((s) => (s.id === source.id ? source : s)) : [...p.sources, source];
+  writeProject(slug, p);
+  return source;
+}
+
+export async function detectSilences(
+  file: string,
+  opts: { noise?: number; min?: number; from?: number; to?: number } = {},
+): Promise<{ start: number; end: number }[]> {
+  const noise = opts.noise ?? -35;
+  const min = opts.min ?? 0.4;
+  const args = ['-hide_banner', '-nostats'];
+  if (opts.from) args.push('-ss', String(opts.from));
+  if (opts.to) args.push('-to', String(opts.to));
+  args.push('-i', file, '-vn', '-af', `silencedetect=noise=${noise}dB:d=${min}`, '-f', 'null', '-');
+  const r = await run('ffmpeg', args);
+  const base = opts.from ?? 0;
+  const out: { start: number; end: number }[] = [];
+  let cur: number | null = null;
+  for (const line of r.stderr.split('\n')) {
+    const s = line.match(/silence_start: (-?[\d.]+)/);
+    const e = line.match(/silence_end: ([\d.]+)/);
+    if (s) cur = Math.max(0, Number(s[1])) + base;
+    if (e && cur !== null) {
+      out.push({ start: cur, end: Number(e[1]) + base });
+      cur = null;
+    }
+  }
+  if (cur !== null && opts.to) out.push({ start: cur, end: opts.to });
+  return out;
+}

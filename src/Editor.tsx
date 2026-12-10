@@ -1,0 +1,253 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { TRANSITIONS, uid, type Project, type TransitionType } from '../shared/types';
+import { fmtTime, layout, totalDuration } from '../shared/timeline';
+import * as ops from '../shared/ops';
+import { api } from './api';
+import { useProject } from './useProject';
+import { Preview } from './Preview';
+import { Timeline, type Selection } from './Timeline';
+import { ExportPanel, Inspector, NotesPanel, ProjectPanel } from './panels';
+
+type Tab = 'props' | 'notes' | 'export';
+
+export function Editor({ slug, onExit }: { slug: string; onExit: () => void }) {
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimer = useRef(0);
+  const showToast = useCallback((m: string) => {
+    setToast(m);
+    window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), 3500);
+  }, []);
+  const { project, update, checkpoint, undo, redo, flush, saveState, replaceFromServer } = useProject(slug, showToast);
+  const [time, setTime] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [selection, setSelection] = useState<Selection>(null);
+  const [tab, setTab] = useState<Tab>('props');
+  const [pps, setPps] = useState(40);
+  const [compose, setCompose] = useState(0);
+  const [uploading, setUploading] = useState<string | null>(null);
+
+  const total = project ? totalDuration(project) : 0;
+  const fps = project?.format.fps ?? 30;
+
+  const seek = useCallback((t: number) => {
+    setPlaying(false);
+    setTime(Math.max(0, t));
+  }, []);
+
+  // ---------- ações ----------
+  const act = useMemo(() => {
+    const live = (fn: (p: Project) => Project) => update(fn, { history: false });
+    return {
+      live,
+      split: () => {
+        let newId: string | undefined;
+        update((p) => {
+          const r = ops.splitAt(p, time);
+          newId = r.newClipId;
+          return r.project;
+        });
+        setTimeout(() => newId && setSelection({ kind: 'clip', id: newId }));
+      },
+      trimStart: () => {
+        update((p) => ops.trimStartAt(p, time));
+      },
+      trimEnd: () => update((p) => ops.trimEndAt(p, time)),
+      remove: () => {
+        if (!selection) return;
+        update((p) => {
+          if (selection.kind === 'clip') return ops.removeClip(p, selection.id);
+          if (selection.kind === 'text') return { ...p, texts: p.texts.filter((x) => x.id !== selection.id) };
+          return { ...p, notes: p.notes.filter((x) => x.id !== selection.id) };
+        });
+        setSelection(null);
+      },
+      moveClip: (id: string, d: -1 | 1) => update((p) => ops.moveClip(p, id, d)),
+      duplicateClip: (id: string) => update((p) => ops.duplicateClip(p, id)),
+      addText: () => {
+        const id = uid('t');
+        update((p) => ({
+          ...p,
+          texts: [...p.texts, { id, text: 'Texto', start: Math.round(time * 100) / 100, end: Math.round((time + 2.5) * 100) / 100, position: 'center', size: 72, color: '#ffffff' }],
+        }));
+        setSelection({ kind: 'text', id });
+        setTab('props');
+      },
+      note: () => {
+        setTab('notes');
+        setCompose((x) => x + 1);
+      },
+      rename: (clipId: string) => {
+        const c = project?.clips.find((x) => x.id === clipId);
+        const name = window.prompt('Nome do trecho', c?.name ?? '');
+        if (name !== null) update((p) => ops.updateClip(p, clipId, { name: name.trim() || undefined }));
+      },
+      setTransition: (type: TransitionType) => {
+        if (selection?.kind !== 'clip') return showToast('Selecione o trecho que recebe a transição');
+        update((p) => ops.updateClip(p, selection.id, { transition: type === 'cut' ? undefined : { type, duration: 0.4 } }));
+      },
+      removeSilences: async (clipId: string) => {
+        const p = project;
+        const c = p?.clips.find((x) => x.id === clipId);
+        if (!p || !c) return;
+        showToast('Procurando silêncios…');
+        try {
+          const { silences } = await api.silences(slug, { sourceId: c.sourceId, from: c.in, to: c.out });
+          let info = { removed: 0, pieces: 0 };
+          update((cur) => {
+            const r = ops.removeSilences(cur, clipId, silences);
+            info = r;
+            return r.project;
+          });
+          setTimeout(() => showToast(info.removed > 0.05 ? `${info.removed.toFixed(1)}s de silêncio removidos (${info.pieces} pedaços)` : 'Nenhum silêncio relevante encontrado'));
+        } catch (e: any) {
+          showToast('Erro: ' + e.message);
+        }
+      },
+      jumpClip: (d: -1 | 1) => {
+        if (!project) return;
+        const L = layout(project);
+        const starts = L.map((x) => x.start + x.transitionIn / 2);
+        const target = d > 0 ? starts.find((s) => s > time + 0.01) : [...starts].reverse().find((s) => s < time - 0.01);
+        if (target !== undefined) seek(target);
+        else seek(d > 0 ? total : 0);
+      },
+    };
+  }, [update, time, selection, project, slug, showToast, seek, total]);
+
+  const upload = async (files: FileList) => {
+    await flush();
+    for (const f of Array.from(files)) {
+      setUploading(`Enviando ${f.name}…`);
+      try {
+        const r = await api.upload(slug, f, (x) => setUploading(`Enviando ${f.name}… ${Math.round(x * 100)}%`));
+        replaceFromServer(r.project);
+      } catch (e: any) {
+        showToast(`Erro no upload: ${e.message}`);
+      }
+    }
+    setUploading(null);
+  };
+
+  // ---------- atalhos ----------
+  const actRef = useRef(act);
+  actRef.current = act;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement;
+      if (el.closest('input, textarea, select, [contenteditable]')) return;
+      const a = actRef.current;
+      const k = e.key.toLowerCase();
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+      if (mod && k === 'y') { e.preventDefault(); redo(); return; }
+      if (mod && k === 'b') { e.preventDefault(); a.split(); return; }
+      if (mod && k === 's') { e.preventDefault(); flush(); return; }
+      if (mod) return;
+      if (k === ' ') { e.preventDefault(); setPlaying((x) => !x); }
+      else if (k === 's') a.split();
+      else if (k === 'q' || k === '[') a.trimStart();
+      else if (k === 'w' || k === ']') a.trimEnd();
+      else if (k === 'delete' || k === 'backspace') a.remove();
+      else if (k === 'n') { e.preventDefault(); a.note(); }
+      else if (k === 't') a.addText();
+      else if (k === 'arrowleft') { e.preventDefault(); seek(time - (e.shiftKey ? 1 : 1 / fps)); }
+      else if (k === 'arrowright') { e.preventDefault(); seek(Math.min(total, time + (e.shiftKey ? 1 : 1 / fps))); }
+      else if (k === 'arrowup') { e.preventDefault(); a.jumpClip(-1); }
+      else if (k === 'arrowdown') { e.preventDefault(); a.jumpClip(1); }
+      else if (k === 'home') seek(0);
+      else if (k === 'end') seek(total);
+      else if (k === '+' || k === '=') setPps((x) => Math.min(400, x * 1.25));
+      else if (k === '-') setPps((x) => Math.max(5, x / 1.25));
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [undo, redo, flush, seek, time, fps, total]);
+
+  // salva antes de fechar a aba
+  useEffect(() => {
+    const h = () => { flush(); };
+    window.addEventListener('beforeunload', h);
+    return () => window.removeEventListener('beforeunload', h);
+  }, [flush]);
+
+  if (!project) return <div className="loading">Carregando…</div>;
+
+  const selClip = selection?.kind === 'clip' ? project.clips.find((c) => c.id === selection.id) : undefined;
+  const openNotes = project.notes.filter((n) => n.status === 'open').length;
+
+  return (
+    <div className="editor">
+      <header className="topbar">
+        <button className="ghost" onClick={async () => { await flush(); onExit(); }}>← Projetos</button>
+        <strong className="title">{project.name}</strong>
+        <span className={`save ${saveState}`}>
+          {saveState === 'saved' ? 'Salvo' : saveState === 'saving' ? 'Salvando…' : saveState === 'dirty' ? 'Alterado' : 'Erro ao salvar'}
+        </span>
+        <span className="spacer" />
+        <code className="slug" title="Diga ao Claude o nome do projeto">projects/{slug}</code>
+      </header>
+
+      <aside className="left"><ProjectPanel slug={slug} project={project} update={update} onAddSource={(id) => update((p) => ops.appendSource(p, id))} onUpload={upload} uploading={uploading} /></aside>
+
+      <main className="center">
+        <Preview slug={slug} project={project} time={time} playing={playing} onTime={setTime} onEnd={() => setPlaying(false)} />
+      </main>
+
+      <aside className="right">
+        <nav className="tabs">
+          <button className={tab === 'props' ? 'on' : ''} onClick={() => setTab('props')}>Propriedades</button>
+          <button className={tab === 'notes' ? 'on' : ''} onClick={() => setTab('notes')}>Observações{openNotes ? <span className="badge">{openNotes}</span> : null}</button>
+          <button className={tab === 'export' ? 'on' : ''} onClick={() => setTab('export')}>Exportar</button>
+        </nav>
+        {tab === 'props' && <Inspector project={project} selection={selection} time={time} update={update} actions={act} />}
+        {tab === 'notes' && <NotesPanel project={project} time={time} selection={selection} update={update} onSeek={seek} composeSignal={compose} />}
+        {tab === 'export' && <ExportPanel slug={slug} flush={flush} />}
+      </aside>
+
+      <section className="bottom">
+        <div className="toolbar">
+          <button className="play" onClick={() => setPlaying((x) => !x)} title="Espaço">{playing ? '❚❚' : '▶'}</button>
+          <span className="clock">{fmtTime(time, true)} / {fmtTime(total, true)}</span>
+          <span className="sep" />
+          <button onClick={act.split} title="S ou Ctrl+B">✂ Cortar</button>
+          <button onClick={act.trimStart} title="Q">⇤ Aparar início</button>
+          <button onClick={act.trimEnd} title="W">Aparar fim ⇥</button>
+          <button onClick={act.remove} disabled={!selection} title="Delete">🗑 Excluir</button>
+          <button onClick={() => selClip && act.rename(selClip.id)} disabled={!selClip} title="Duplo clique no trecho">✎ Nomear</button>
+          <select
+            className="tr-select"
+            value={selClip?.transition?.type ?? 'cut'}
+            disabled={!selClip || project.clips[0]?.id === selClip.id}
+            onChange={(e) => act.setTransition(e.target.value as TransitionType)}
+            title="Transição na entrada do trecho selecionado"
+          >
+            {TRANSITIONS.map((t) => <option key={t.type} value={t.type}>⧓ {t.label}</option>)}
+          </select>
+          <button onClick={() => selClip && act.removeSilences(selClip.id)} disabled={!selClip}>🔇 Tirar silêncios</button>
+          <span className="sep" />
+          <button onClick={act.addText} title="T">T Texto</button>
+          <button onClick={act.note} title="N">💬 Observação</button>
+          <span className="sep" />
+          <button onClick={undo} title="Ctrl+Z">↶</button>
+          <button onClick={redo} title="Ctrl+Shift+Z">↷</button>
+          <span className="spacer" />
+          <label className="zoom">🔍<input type="range" min={5} max={400} value={pps} onChange={(e) => setPps(Number(e.target.value))} /></label>
+        </div>
+        <Timeline
+          project={project}
+          time={time}
+          pps={pps}
+          selection={selection}
+          onSeek={seek}
+          onSelect={(s) => { setSelection(s); if (s && s.kind !== 'note') setTab((t) => (t === 'export' ? 'props' : t)); }}
+          onRename={act.rename}
+          onCheckpoint={checkpoint}
+          onLiveChange={act.live}
+        />
+      </section>
+
+      {toast && <div className="toast">{toast}</div>}
+    </div>
+  );
+}

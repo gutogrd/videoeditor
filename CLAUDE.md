@@ -1,0 +1,68 @@
+# Editor de anúncios: guia para o Claude
+
+Editor de vídeo local para **anúncios verticais (9:16)**. A pessoa edita e orienta pela interface
+(cortes, nomes de trechos, transições, textos e **observações**), e o Claude lê e altera o mesmo
+arquivo de projeto. Não há servidor remoto: `npm run dev` sobe a interface e a API local (Vite) e o
+FFmpeg faz a renderização.
+
+## Onde fica cada coisa
+
+- `projects/<slug>/project.json`: **a edição inteira**. É o contrato entre a interface e o Claude.
+  O formato está em `shared/types.ts`.
+- `projects/<slug>/media/`: vídeos brutos (fora do git).
+- `projects/<slug>/renders/`: MP4 exportados (fora do git).
+- `shared/timeline.ts`: cálculo de tempos (layout, transições, `locate`).
+- `shared/ops.ts`: operações de edição (cortar, aparar, remover silêncios…).
+- `server/render.ts`: monta o comando FFmpeg a partir do projeto.
+- `scripts/cli.ts`: CLI (`npm run -s cli -- <comando>`).
+
+## Fluxo de trabalho
+
+Quando a pessoa disser "abre a edição X", "aplica as observações" ou algo parecido:
+
+1. `npm run -s cli -- list` para achar o slug.
+2. `npm run -s cli -- summary <slug>` **sempre antes de editar**. Mostra o briefing, a timeline
+   com tempos, os textos e as observações já ligadas ao trecho e ao tempo da fonte.
+3. Se precisar ver um ponto: `npm run -s cli -- frame <slug> <segundos>` gera um PNG; leia-o.
+4. Edite `project.json` direto (Edit/Write ou um script node curto). A interface aberta recarrega
+   sozinha e mostra "Projeto atualizado pelo Claude".
+5. Para cada observação resolvida: `status: "done"` e `reply` com o que foi feito, em uma frase.
+   Se não der para resolver, deixe `open` e explique no `reply`.
+6. Sugestões próprias viram notas com `author: "claude"`, `status: "open"`. Não aplique mudanças
+   grandes que não foram pedidas: sugira.
+7. `npm run -s cli -- render <slug>` quando pedirem o vídeo final (ou a pessoa clica em Exportar).
+
+## Regras do formato
+
+- Os trechos (`clips`) tocam em sequência. `in`/`out` são tempos **do arquivo de origem**.
+- O tempo na timeline é calculado: cada trecho começa onde o anterior termina, menos a duração da
+  `transition` de entrada (que sobrepõe os dois). Use `layout()`/`summary`, não some à mão.
+- `transition` fica no trecho que **entra**. Sem `transition` (ou `type: "cut"`) = corte seco.
+  Tipos: `fade`, `fadeblack`, `fadewhite`, `slideleft`, `slideright`, `slideup`, `wipeleft`,
+  `circleopen`, `zoomin`. Duração típica: 0,2 a 0,5 s.
+- `texts[].start/end` e `notes[].time` são tempos **da timeline** (não da fonte). Quando cortes
+  mudam a timeline, as observações não se movem sozinhas: use `clipId` e o tempo da fonte mostrado
+  no `summary` para achar o ponto certo.
+- `fit: "cover"` (padrão) preenche o 9:16 cortando as sobras; `contain` mostra tudo com faixas.
+- `zoom` ≥ 1 (punch-in), `volume` 0 a 2.
+- Textos: `\n` quebra linha; `size` em px na largura final (1080); `background` em `#RRGGBBAA`.
+- IDs: qualquer string única curta (`c…` trechos, `t…` textos, `n…` notas).
+- Mantenha o JSON válido e indentado com 2 espaços; a interface ignora arquivos quebrados.
+
+## Contexto dos anúncios (GC)
+
+- Vídeos verticais de 10 a 35 s para clínicas (odonto, estética) e energia solar, gravados a
+  partir dos roteiros do GC Hub. O tom vem do título do roteiro: CASUAL, TÉCNICO ou DIRETO.
+- O rosto aparece já no primeiro quadro. Ganchos costumam ser gravados em 2 ou 3 versões para
+  teste: nomeie esses trechos "Gancho A/B/C".
+- Corte silêncios e respiros longos (`silences` na CLI ou "Tirar silêncios" na interface).
+- Não pode haver promessa de prazo, resultado ou condição de pagamento em texto na tela; avise se
+  a fala tiver isso.
+- CTA no fim: "Clica no botão… fala com a [CRC]".
+
+## Desenvolvimento
+
+- `npm run dev` (porta 5173), `npm run typecheck`.
+- Para testar a interface: Playwright (`require('playwright')`) contra `localhost:5173`.
+  O Chromium de teste não decodifica H.264; use vídeos de teste gerados com `ffmpeg -f lavfi`
+  e saiba que o preview dos MP4 renderizados não toca nele.

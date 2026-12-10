@@ -1,0 +1,7 @@
+node_modules/
+dist/
+projects/*/media/
+projects/*/renders/
+projects/*/.tmp/
+projects/*/frames/
+*.tmp

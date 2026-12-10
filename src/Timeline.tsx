@@ -1,0 +1,202 @@
+import { useMemo, useRef } from 'react';
+import type { Project } from '../shared/types';
+import { clipLength, fmtTime, layout, round, totalDuration } from '../shared/timeline';
+
+export type Selection = { kind: 'clip' | 'text' | 'note'; id: string } | null;
+
+interface Props {
+  project: Project;
+  time: number;
+  pps: number; // pixels por segundo
+  selection: Selection;
+  onSeek: (t: number) => void;
+  onSelect: (s: Selection) => void;
+  onRename: (clipId: string) => void;
+  onCheckpoint: () => void;
+  onLiveChange: (fn: (p: Project) => Project) => void;
+}
+
+const COLORS = ['#3b82f6', '#8b5cf6', '#06b6d4', '#10b981', '#f59e0b', '#ec4899', '#6366f1', '#14b8a6'];
+
+export function Timeline({ project, time, pps, selection, onSeek, onSelect, onRename, onCheckpoint, onLiveChange }: Props) {
+  const scroller = useRef<HTMLDivElement>(null);
+  const placed = useMemo(() => layout(project), [project]);
+  const total = totalDuration(project);
+  const width = Math.max(total + 5, 20) * pps;
+
+  const tAt = (clientX: number) => {
+    const el = scroller.current!;
+    const x = clientX - el.getBoundingClientRect().left + el.scrollLeft - 12;
+    return Math.max(0, Math.min(total, x / pps));
+  };
+
+  // arrastar no fundo/régua move o cursor
+  const scrub = (e: React.PointerEvent) => {
+    if ((e.target as HTMLElement).closest('.block, .handle, .note-pin')) return;
+    onSeek(tAt(e.clientX));
+    const move = (ev: PointerEvent) => onSeek(tAt(ev.clientX));
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+
+  // arrastar as bordas apara o trecho
+  const trim = (e: React.PointerEvent, clipId: string, edge: 'in' | 'out') => {
+    e.stopPropagation();
+    e.preventDefault();
+    const clip = project.clips.find((c) => c.id === clipId)!;
+    const src = project.sources.find((s) => s.id === clip.sourceId);
+    const max = src?.duration ?? clip.out;
+    const x0 = e.clientX;
+    const orig = { in: clip.in, out: clip.out };
+    onCheckpoint();
+    onSelect({ kind: 'clip', id: clipId });
+    const move = (ev: PointerEvent) => {
+      const d = (ev.clientX - x0) / pps;
+      onLiveChange((p) => ({
+        ...p,
+        clips: p.clips.map((c) => {
+          if (c.id !== clipId) return c;
+          if (edge === 'in') return { ...c, in: round(Math.min(Math.max(0, orig.in + d), orig.out - 0.1)) };
+          return { ...c, out: round(Math.max(Math.min(max, orig.out + d), orig.in + 0.1)) };
+        }),
+      }));
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+
+  // arrastar um texto muda início/fim
+  const dragText = (e: React.PointerEvent, id: string, mode: 'move' | 'start' | 'end') => {
+    e.stopPropagation();
+    const t = project.texts.find((x) => x.id === id)!;
+    const x0 = e.clientX;
+    const orig = { start: t.start, end: t.end };
+    onSelect({ kind: 'text', id });
+    let moved = false;
+    const move = (ev: PointerEvent) => {
+      const d = (ev.clientX - x0) / pps;
+      if (!moved) {
+        if (Math.abs(ev.clientX - x0) < 3) return;
+        moved = true;
+        onCheckpoint();
+      }
+      onLiveChange((p) => ({
+        ...p,
+        texts: p.texts.map((x) => {
+          if (x.id !== id) return x;
+          if (mode === 'move') {
+            const s = Math.max(0, orig.start + d);
+            return { ...x, start: round(s, 2), end: round(s + orig.end - orig.start, 2) };
+          }
+          if (mode === 'start') return { ...x, start: round(Math.min(Math.max(0, orig.start + d), orig.end - 0.2), 2) };
+          return { ...x, end: round(Math.max(orig.end + d, orig.start + 0.2), 2) };
+        }),
+      }));
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      if (!moved) onSeek(orig.start);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+
+  // marcas da régua
+  const step = pps >= 120 ? 0.5 : pps >= 50 ? 1 : pps >= 20 ? 5 : 10;
+  const ticks: number[] = [];
+  for (let t = 0; t <= width / pps; t += step) ticks.push(t);
+
+  const sel = (kind: string, id: string) => selection?.kind === kind && selection.id === id;
+
+  return (
+    <div className="timeline" ref={scroller} onPointerDown={scrub}>
+      <div className="tl-inner" style={{ width: width + 24 }}>
+        <div className="ruler">
+          {ticks.map((t) => (
+            <div key={t} className="tick" style={{ left: 12 + t * pps }}>
+              {Number.isInteger(t) && (t % (step < 1 ? 1 : step) === 0) ? fmtTime(t) : ''}
+            </div>
+          ))}
+        </div>
+
+        <div className="track track-video" data-label="Vídeo">
+          {placed.map((pc, i) => {
+            const next = placed[i + 1];
+            const left = pc.start + pc.transitionIn / 2;
+            const right = pc.end - (next ? next.transitionIn / 2 : 0);
+            const c = pc.clip;
+            const src = project.sources.find((s) => s.id === c.sourceId);
+            return (
+              <div
+                key={c.id}
+                className={`block clip ${sel('clip', c.id) ? 'selected' : ''}`}
+                style={{ left: 12 + left * pps, width: Math.max(4, (right - left) * pps), background: c.color ?? COLORS[i % COLORS.length] }}
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  onSelect({ kind: 'clip', id: c.id });
+                  onSeek(Math.max(pc.start, Math.min(pc.end - 0.001, tAt(e.clientX))));
+                }}
+                onDoubleClick={() => onRename(c.id)}
+                title={`${c.name ?? ''}\n${src?.label ?? ''} ${c.in.toFixed(2)}–${c.out.toFixed(2)}s`}
+              >
+                <div className="handle left" onPointerDown={(e) => trim(e, c.id, 'in')} />
+                {pc.transitionIn > 0 && <span className="tr-badge" title={c.transition?.type}>⧓</span>}
+                <span className="clip-name">{c.name || src?.label || 'trecho'}</span>
+                <span className="clip-dur">{clipLength(c).toFixed(1)}s</span>
+                <div className="handle right" onPointerDown={(e) => trim(e, c.id, 'out')} />
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="track track-text" data-label="Texto">
+          {project.texts.map((x) => (
+            <div
+              key={x.id}
+              className={`block text ${sel('text', x.id) ? 'selected' : ''}`}
+              style={{ left: 12 + x.start * pps, width: Math.max(4, (x.end - x.start) * pps) }}
+              onPointerDown={(e) => dragText(e, x.id, 'move')}
+              title={x.text}
+            >
+              <div className="handle left" onPointerDown={(e) => dragText(e, x.id, 'start')} />
+              <span className="clip-name">T · {x.text.replace(/\n/g, ' ')}</span>
+              <div className="handle right" onPointerDown={(e) => dragText(e, x.id, 'end')} />
+            </div>
+          ))}
+        </div>
+
+        <div className="track track-notes" data-label="Obs.">
+          {project.notes.map((n) => (
+            <div
+              key={n.id}
+              className={`note-pin ${n.status} ${n.author} ${sel('note', n.id) ? 'selected' : ''}`}
+              style={{
+                left: 12 + n.time * pps,
+                width: n.end !== undefined ? Math.max(14, (n.end - n.time) * pps) : undefined,
+              }}
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                onSelect({ kind: 'note', id: n.id });
+                onSeek(n.time);
+              }}
+              title={`${n.author === 'claude' ? 'Claude' : 'Você'}: ${n.text}${n.reply ? `\n↳ ${n.reply}` : ''}`}
+            >
+              {n.author === 'claude' ? '✦' : '💬'}
+            </div>
+          ))}
+        </div>
+
+        <div className="playhead" style={{ left: 12 + time * pps }} />
+      </div>
+    </div>
+  );
+}
