@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import logo from './assets/logo-gc.png';
+import { Icon, TransitionIcon } from './icons';
 import { TRANSITIONS, uid, type Project, type TransitionType } from '../shared/types';
 import { fmtTime, layout, totalDuration } from '../shared/timeline';
 import * as ops from '../shared/ops';
@@ -194,7 +195,7 @@ export function Editor({ slug, onExit }: { slug: string; onExit: () => void }) {
     <div className="editor">
       <header className="topbar">
         <span className="brand" title="IA Moviemate"><img src={logo} alt="GC" /><b>IA Moviemate</b></span>
-        <button className="ghost" onClick={async () => { await flush(); onExit(); }}>← Projetos</button>
+        <button className="ghost" onClick={async () => { await flush(); onExit(); }}><Icon.back /> Projetos</button>
         <strong className="title">{project.name}</strong>
         <span className={`save ${saveState}`}>
           {saveState === 'saved' ? 'Salvo' : saveState === 'saving' ? 'Salvando…' : saveState === 'dirty' ? 'Alterado' : 'Erro ao salvar'}
@@ -224,14 +225,15 @@ export function Editor({ slug, onExit }: { slug: string; onExit: () => void }) {
 
       <section className="bottom">
         <div className="toolbar">
-          <button className="play" onClick={() => setPlaying((x) => !x)} title="Espaço">{playing ? '❚❚' : '▶'}</button>
+          <button className="play" onClick={() => setPlaying((x) => !x)} title="Espaço">{playing ? <Icon.pause size={18} /> : <Icon.play size={18} />}</button>
           <span className="clock">{fmtTime(time, true)} / {fmtTime(total, true)}</span>
           <span className="sep" />
-          <button onClick={act.split} title="S ou Ctrl+B">✂ Cortar</button>
-          <button onClick={act.trimStart} title="Q">⇤ Aparar início</button>
-          <button onClick={act.trimEnd} title="W">Aparar fim ⇥</button>
-          <button onClick={act.remove} disabled={!selection} title="Delete">🗑 Excluir</button>
-          <button onClick={() => selClip && act.rename(selClip.id)} disabled={!selClip} title="Duplo clique no trecho">✎ Nomear</button>
+          <button onClick={act.split} title="S ou Ctrl+B"><Icon.cut /> Cortar</button>
+          <button onClick={act.trimStart} title="Aparar início (Q)"><Icon.trimStart /><span className="lbl"> Aparar início</span></button>
+          <button onClick={act.trimEnd} title="Aparar fim (W)"><Icon.trimEnd /><span className="lbl"> Aparar fim</span></button>
+          <button onClick={act.remove} disabled={!selection} title="Excluir (Delete)"><Icon.trash /><span className="lbl"> Excluir</span></button>
+          <button onClick={() => selClip && act.rename(selClip.id)} disabled={!selClip} title="Nomear (duplo clique no trecho)"><Icon.rename /><span className="lbl"> Nomear</span></button>
+          <span className="tr-pick"><TransitionIcon type={selClip?.transition?.type ?? 'cut'} size={18} />
           <select
             className="tr-select"
             value={selClip?.transition?.type ?? 'cut'}
@@ -239,17 +241,17 @@ export function Editor({ slug, onExit }: { slug: string; onExit: () => void }) {
             onChange={(e) => act.setTransition(e.target.value as TransitionType)}
             title="Transição na entrada do trecho selecionado"
           >
-            {TRANSITIONS.map((t) => <option key={t.type} value={t.type}>{t.icon} {t.label}</option>)}
-          </select>
-          <button onClick={() => selClip && act.removeSilences(selClip.id)} disabled={!selClip}>🔇 Tirar silêncios</button>
+            {TRANSITIONS.map((t) => <option key={t.type} value={t.type}>{t.label}</option>)}
+          </select></span>
+          <button onClick={() => selClip && act.removeSilences(selClip.id)} disabled={!selClip} title="Tirar silêncios do trecho"><Icon.silence /> Silêncios</button>
           <span className="sep" />
-          <button onClick={act.addText} title="T">T Texto</button>
-          <button onClick={act.note} title="N">💬 Observação</button>
+          <button onClick={act.addText} title="T"><Icon.text /> Texto</button>
+          <button onClick={act.note} title="N"><Icon.note /> Observação</button>
           <span className="sep" />
-          <button onClick={undo} title="Ctrl+Z">↶</button>
-          <button onClick={redo} title="Ctrl+Shift+Z">↷</button>
+          <button onClick={undo} title="Ctrl+Z (desfazer)"><Icon.undo /></button>
+          <button onClick={redo} title="Ctrl+Shift+Z (refazer)"><Icon.redo /></button>
           <span className="spacer" />
-          <label className="zoom">🔍<input type="range" min={5} max={400} value={pps} onChange={(e) => setPps(Number(e.target.value))} /></label>
+          <label className="zoom"><Icon.zoom /><input type="range" min={5} max={400} value={pps} onChange={(e) => setPps(Number(e.target.value))} /></label>
         </div>
         <Timeline
           project={project}

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Icon } from './icons';
 import { FORMATS, TRANSITIONS, type Clip, type Note, type Project, type TextOverlay, type TransitionType } from '../shared/types';
 import { clipLength, fmtTime } from '../shared/timeline';
 import { backend, type RenderFile, type RenderJob } from './backend';
@@ -76,7 +77,7 @@ export function ProjectPanel({ slug, project, update, onAddSource, onUpload, upl
                 />
                 <small>{fmtTime(s.duration)} · {s.width}x{s.height}{s.hasAudio ? '' : ' · sem áudio'}</small>
               </div>
-              <button title="Adicionar ao fim da timeline" onClick={() => onAddSource(s.id)}>＋</button>
+              <button title="Adicionar ao fim da timeline" onClick={() => onAddSource(s.id)}><Icon.plus /></button>
             </li>
           ))}
         </ul>
@@ -129,7 +130,7 @@ export function Inspector({ project, selection, time, update, actions }: {
                   set({ transition: type === 'cut' ? undefined : { type, duration: c.transition?.duration ?? 0.4 } });
                 }}
               >
-                {TRANSITIONS.map((t) => <option key={t.type} value={t.type}>{t.icon} {t.label}</option>)}
+                {TRANSITIONS.map((t) => <option key={t.type} value={t.type}>{t.label}</option>)}
               </select>
               {c.transition && c.transition.type !== 'cut' && (
                 <label className="inline">Duração<Num value={c.transition.duration} step={0.05} min={0.05} onChange={(v) => set({ transition: { ...c.transition!, duration: Math.max(0.05, v) } })} /></label>
@@ -243,7 +244,7 @@ function NoteCard({ note, update, onSeek }: { note: Note; update: Update; onSeek
         <button className="time-link" onClick={() => onSeek?.(note.time)}>
           {fmtTime(note.time, true)}{note.end !== undefined ? ` – ${fmtTime(note.end, true)}` : ''}
         </button>
-        <span className="who">{note.author === 'claude' ? '✦ Claude' : 'Você'}</span>
+        <span className="who">{note.author === 'claude' ? <><Icon.claude size={13} /> Claude</> : <><Icon.user size={13} /> Você</>}</span>
         <label className="done-toggle">
           <input type="checkbox" checked={note.status === 'done'} onChange={(e) => set({ status: e.target.checked ? 'done' : 'open' })} /> resolvida
         </label>

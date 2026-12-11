@@ -1,5 +1,6 @@
 import { useMemo, useRef } from 'react';
 import { TRANSITIONS, type Project } from '../shared/types';
+import { Icon, TransitionIcon } from './icons';
 import { clipLength, fmtTime, layout, round, totalDuration } from '../shared/timeline';
 
 export type Selection = { kind: 'clip' | 'text' | 'note'; id: string } | null;
@@ -16,7 +17,8 @@ interface Props {
   onLiveChange: (fn: (p: Project) => Project) => void;
 }
 
-const COLORS = ['#3b82f6', '#8b5cf6', '#06b6d4', '#10b981', '#f59e0b', '#ec4899', '#6366f1', '#14b8a6'];
+// cores de módulo do GC Hub (tag-*), com o teal da marca primeiro
+const COLORS = ['#0f766e', '#3b6fd1', '#8355c7', '#4c9a6a', '#c98a2e', '#c14c79', '#0e7490', '#475569'];
 
 export function Timeline({ project, time, pps, selection, onSeek, onSelect, onRename, onCheckpoint, onLiveChange }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
@@ -172,7 +174,7 @@ export function Timeline({ project, time, pps, selection, onSeek, onSelect, onRe
                 }}
                 title={`Transição: ${label}\n(clique para editar no trecho que entra)`}
               >
-                <span className="tr-icon">{info?.icon ?? '⧓'}</span>
+                <span className="tr-icon">{c.transition && <TransitionIcon type={c.transition.type} size={14} />}</span>
                 <span className="tr-label">{label}</span>
               </div>
             );
@@ -211,7 +213,7 @@ export function Timeline({ project, time, pps, selection, onSeek, onSelect, onRe
               }}
               title={`${n.author === 'claude' ? 'Claude' : 'Você'}: ${n.text}${n.reply ? `\n↳ ${n.reply}` : ''}`}
             >
-              {n.author === 'claude' ? '✦' : '💬'}
+              {n.author === 'claude' ? <Icon.claude size={12} /> : <Icon.note size={12} />}
             </div>
           ))}
         </div>

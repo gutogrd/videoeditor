@@ -91,3 +91,11 @@ com `publish_files` em modo patch, só os arquivos novos.
 `node animations/render.cjs animations/<nome>/index.html saida.mp4`, depois `cli import` no projeto.
 Sempre ilustração, nunca paciente real. Existente: `restauracao` (cárie → remoção → resina →
 fotopolimerização → polimento → resultado, 8 s).
+
+## Visual (design system da GC)
+
+A interface segue o **GC Motion** (repositório `gutogrd/design-sys`, pasta `gc-motion/`), tema escuro:
+fundo `#080c10` com malha teal, Plus Jakarta Sans (texto) e IBM Plex Mono (tempos, rótulos), teal
+`#0d9488` como única cor de marca (`#5eead4` para texto/traço). Âmbar só para observação aberta.
+Os ícones estão em `src/icons.tsx` (traço na cor do texto, detalhe apagado, acento teal), inclusive
+um por tipo de transição. Cores dos trechos = cores de módulo do GC Hub.
