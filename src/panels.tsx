@@ -7,6 +7,21 @@ import type { Selection } from './Timeline';
 
 type Update = (fn: (p: Project) => Project) => void;
 
+// porcentagem de zoom (100 a 300%), guardada como fator (1 a 3)
+const Pct = ({ value, onChange }: { value: number; onChange: (v: number) => void }) => (
+  <input
+    type="number"
+    min={100}
+    max={300}
+    step={5}
+    value={Math.round(value * 100)}
+    onChange={(e) => {
+      const v = Number(e.target.value);
+      if (Number.isFinite(v) && v > 0) onChange(Math.min(3, Math.max(1, v / 100)));
+    }}
+  />
+);
+
 const Num = ({ value, onChange, step = 0.01, min, max }: { value: number; onChange: (v: number) => void; step?: number; min?: number; max?: number }) => (
   <input type="number" value={Number(value.toFixed(3))} step={step} min={min} max={max} onChange={(e) => e.target.value !== '' && onChange(Number(e.target.value))} />
 );
@@ -147,7 +162,26 @@ export function Inspector({ project, selection, time, update, actions }: {
               <option value="contain">Mostrar tudo (com faixas)</option>
             </select>
           </label>
-          <label>Zoom {((c.zoom ?? 1) * 100).toFixed(0)}%<input type="range" min={1} max={2} step={0.05} value={c.zoom ?? 1} onChange={(e) => set({ zoom: Number(e.target.value) })} /></label>
+          <label className="inline zoom-toggle">
+            <input
+              type="checkbox"
+              checked={c.zoomTo !== undefined}
+              onChange={(e) => set(e.target.checked ? { zoom: c.zoom ?? 1, zoomTo: Math.min(3, Math.round(((c.zoom ?? 1) + 0.2) * 100) / 100) } : { zoomTo: undefined })}
+            />
+            Zoom progressivo
+          </label>
+          {c.zoomTo === undefined ? (
+            <label>Zoom {((c.zoom ?? 1) * 100).toFixed(0)}%<input type="range" min={1} max={2} step={0.05} value={c.zoom ?? 1} onChange={(e) => set({ zoom: Number(e.target.value) })} /></label>
+          ) : (
+            <>
+              <div className="row zoom-range">
+                <label>De (%)<Pct value={c.zoom ?? 1} onChange={(v) => set({ zoom: v })} /></label>
+                <span className="zoom-arrow">→</span>
+                <label>Até (%)<Pct value={c.zoomTo} onChange={(v) => set({ zoomTo: v })} /></label>
+              </div>
+              <small className="muted">Do início ao fim do trecho, sempre no centro. 100% = sem zoom; até 300%. Para afastar, coloque o "Até" menor que o "De".</small>
+            </>
+          )}
           <label>Volume {((c.volume ?? 1) * 100).toFixed(0)}%<input type="range" min={0} max={2} step={0.05} value={c.volume ?? 1} onChange={(e) => set({ volume: Number(e.target.value) })} /></label>
         </section>
         <section className="actions">

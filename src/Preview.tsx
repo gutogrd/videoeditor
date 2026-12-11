@@ -138,6 +138,13 @@ export function Preview({ slug, project, time, playing, onTime, onEnd }: Props) 
 
   const scale = stage.w / W;
   const clip = at?.placed.clip;
+  // zoom do trecho ativo; com zoomTo, cresce em linha reta do início ao fim do trecho
+  let zoomNow = Math.max(1, clip?.zoom ?? 1);
+  if (clip && at && clip.zoomTo !== undefined) {
+    const span = at.placed.end - at.placed.start;
+    const f = span > 0 ? Math.min(1, Math.max(0, (time - at.placed.start) / span)) : 0;
+    zoomNow = Math.max(1, zoomNow + (Math.max(1, clip.zoomTo) - zoomNow) * f);
+  }
   const texts = project.texts.filter((x) => time >= x.start && time < x.end);
 
   return (
@@ -156,7 +163,7 @@ export function Preview({ slug, project, time, playing, onTime, onEnd }: Props) 
             style={{
               display: s.id === activeSource ? 'block' : 'none',
               objectFit: clip?.fit === 'contain' ? 'contain' : 'cover',
-              transform: `scale(${Math.max(1, clip?.zoom ?? 1)})`,
+              transform: `scale(${zoomNow})`,
               ...(s.id === activeSource ? vfx : null),
             }}
           />

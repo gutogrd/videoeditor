@@ -45,6 +45,8 @@ Quando a pessoa disser "abre a edição X", "aplica as observações" ou algo pa
   no `summary` para achar o ponto certo.
 - `fit: "cover"` (padrão) preenche o 9:16 cortando as sobras; `contain` mostra tudo com faixas.
 - `zoom` ≥ 1 (punch-in), `volume` 0 a 2.
+- Zoom progressivo: `zoomTo` (1 a 3). O zoom vai de `zoom` no início do trecho até `zoomTo` no fim, em
+  linha reta, centralizado (ex.: `zoom: 1, zoomTo: 1.2` = de 100% a 120%). Sem `zoomTo` = zoom fixo.
 - Textos: `\n` quebra linha; `size` em px na largura final (1080); `background` em `#RRGGBBAA`.
 - IDs: qualquer string única curta (`c…` trechos, `t…` textos, `n…` notas).
 - Mantenha o JSON válido e indentado com 2 espaços; a interface ignora arquivos quebrados.

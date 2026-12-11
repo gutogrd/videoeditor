@@ -52,10 +52,17 @@ export function buildRender(project: Project, dir: string, outFile: string): Ren
     args.push('-ss', n(clip.in), '-t', n(len + 0.2), '-i', path.join(dir, src.file));
 
     const z = Math.max(1, clip.zoom ?? 1);
-    const fit =
+    const zTo = clip.zoomTo !== undefined ? Math.max(1, clip.zoomTo) : undefined;
+    const progressive = zTo !== undefined && Math.abs(zTo - z) > 0.001;
+    const base = (zz: number) =>
       (clip.fit ?? 'cover') === 'cover'
-        ? `scale=${Math.round(W * z)}:${Math.round(H * z)}:force_original_aspect_ratio=increase:force_divisible_by=2,crop=${W}:${H}`
-        : `scale=${Math.round(W * z)}:${Math.round(H * z)}:force_original_aspect_ratio=decrease:force_divisible_by=2,crop='min(iw,${W})':'min(ih,${H})',pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:black`;
+        ? `scale=${Math.round(W * zz)}:${Math.round(H * zz)}:force_original_aspect_ratio=increase:force_divisible_by=2,crop=${W}:${H}`
+        : `scale=${Math.round(W * zz)}:${Math.round(H * zz)}:force_original_aspect_ratio=decrease:force_divisible_by=2,crop='min(iw,${W})':'min(ih,${H})',pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:black`;
+    // zoom progressivo: enquadra em 1x, dobra a resolução (movimento suave, sem tremer) e usa zoompan quadro a quadro
+    const frames = Math.max(2, Math.round(len * fps));
+    const fit = progressive
+      ? `${base(1)},scale=${W * 2}:${H * 2}:flags=bicubic,zoompan=z='${z}+(${n(zTo! - z)})*min(on/${frames - 1},1)':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s=${W}x${H}:fps=${fps}`
+      : base(z);
     filters.push(
       `[${k}:v]setpts=PTS-STARTPTS,fps=${fps},${fit},setsar=1,format=yuv420p,` +
         `tpad=stop_mode=clone:stop_duration=1,trim=duration=${n(len)},setpts=PTS-STARTPTS,settb=AVTB[v${k}]`,

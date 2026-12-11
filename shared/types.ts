@@ -64,6 +64,8 @@ export interface Clip {
   volume?: number;
   /** zoom extra sobre o enquadramento (1 = sem zoom) */
   zoom?: number;
+  /** zoom progressivo: com zoomTo, o zoom vai de `zoom` (início do trecho) até `zoomTo` (fim), em linha reta */
+  zoomTo?: number;
   /** cor do trecho na timeline (só visual) */
   color?: string;
 }

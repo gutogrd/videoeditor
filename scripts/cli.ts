@@ -77,7 +77,7 @@ async function main() {
         const c = pc.clip;
         const src = p.sources.find((s) => s.id === c.sourceId);
         const tr = c.transition && c.transition.type !== 'cut' ? ` ← ${c.transition.type} ${pc.transitionIn.toFixed(2)}s` : '';
-        const extra = [c.fit === 'contain' ? 'contain' : '', c.zoom && c.zoom !== 1 ? `zoom ${c.zoom}` : '', c.volume !== undefined && c.volume !== 1 ? `vol ${c.volume}` : '']
+        const extra = [c.fit === 'contain' ? 'contain' : '', c.zoomTo !== undefined ? `zoom ${Math.round((c.zoom ?? 1) * 100)}%→${Math.round(c.zoomTo * 100)}%` : c.zoom && c.zoom !== 1 ? `zoom ${c.zoom}` : '', c.volume !== undefined && c.volume !== 1 ? `vol ${c.volume}` : '']
           .filter(Boolean)
           .join(', ');
         console.log(
