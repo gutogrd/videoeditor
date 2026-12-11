@@ -1,3 +1,4 @@
+import { TRANSITIONS } from '../shared/types';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Project } from '../shared/types';
 import { layout, locate, totalDuration } from '../shared/timeline';
@@ -103,15 +104,36 @@ export function Preview({ slug, project, time, playing, onTime, onEnd }: Props) 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playing, placed, total]);
 
-  // escurecimento aproximado nas transições
-  let dim = 0;
+  // prévia aproximada de cada tipo de transição (o MP4 final usa o xfade do FFmpeg).
+  // u vai de 0 a 1 ao longo da transição; o trecho ativo troca no meio (u = 0,5).
+  let fx: { type: string; u: number; label: string } | null = null;
   for (let i = 1; i < placed.length; i++) {
     const p = placed[i];
     if (p.transitionIn <= 0) continue;
-    const mid = p.start + p.transitionIn / 2;
-    const half = p.transitionIn / 2;
-    const d = Math.abs(time - mid);
-    if (d < half) dim = Math.max(dim, 1 - d / half);
+    if (time >= p.start && time < p.start + p.transitionIn) {
+      const type = p.clip.transition?.type ?? 'fade';
+      fx = { type, u: (time - p.start) / p.transitionIn, label: TRANSITIONS.find((t) => t.type === type)?.label ?? type };
+    }
+  }
+  const k = fx ? 1 - Math.abs(2 * fx.u - 1) : 0; // 0 nas pontas, 1 no meio
+  const vfx: React.CSSProperties = {};
+  let overlay: { color: string; opacity: number } | null = null;
+  if (fx) {
+    const first = fx.u < 0.5;
+    const out = fx.u * 2; // 0→1 na primeira metade
+    const inn = (1 - fx.u) * 2; // 1→0 na segunda metade
+    const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
+    switch (fx.type) {
+      case 'fadeblack': overlay = { color: '#000', opacity: k }; break;
+      case 'fadewhite': overlay = { color: '#fff', opacity: k }; break;
+      case 'fade': overlay = { color: '#000', opacity: k * 0.45 }; break;
+      case 'slideleft': vfx.translate = first ? `-${pct(out)} 0` : `${pct(inn)} 0`; break;
+      case 'slideright': vfx.translate = first ? `${pct(out)} 0` : `-${pct(inn)} 0`; break;
+      case 'slideup': vfx.translate = first ? `0 -${pct(out)}` : `0 ${pct(inn)}`; break;
+      case 'wipeleft': vfx.clipPath = first ? `inset(0 0 0 ${pct(out)})` : `inset(0 ${pct(inn)} 0 0)`; break;
+      case 'circleopen': vfx.clipPath = `circle(${pct(first ? 0.75 * (1 - out) : 0.75 * (1 - inn))} at 50% 50%)`; break;
+      case 'zoomin': vfx.scale = String(1 + 0.5 * k); overlay = { color: '#000', opacity: k * 0.35 }; break;
+    }
   }
 
   const scale = stage.w / W;
@@ -135,10 +157,12 @@ export function Preview({ slug, project, time, playing, onTime, onEnd }: Props) 
               display: s.id === activeSource ? 'block' : 'none',
               objectFit: clip?.fit === 'contain' ? 'contain' : 'cover',
               transform: `scale(${Math.max(1, clip?.zoom ?? 1)})`,
+              ...(s.id === activeSource ? vfx : null),
             }}
           />
         ))}
-        {dim > 0 && <div className="dim" style={{ opacity: dim * 0.85 }} />}
+        {overlay && <div className="dim" style={{ background: overlay.color, opacity: overlay.opacity }} />}
+        {fx && <div className="tr-chip">Transição · {fx.label}</div>}
         {texts.map((x) => (
           <div
             key={x.id}
