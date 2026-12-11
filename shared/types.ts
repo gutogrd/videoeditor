@@ -14,17 +14,17 @@ export type TransitionType =
   | 'circleopen'
   | 'zoomin';
 
-export const TRANSITIONS: { type: TransitionType; label: string }[] = [
-  { type: 'cut', label: 'Corte seco' },
-  { type: 'fade', label: 'Dissolver' },
-  { type: 'fadeblack', label: 'Preto' },
-  { type: 'fadewhite', label: 'Flash branco' },
-  { type: 'slideleft', label: 'Deslizar ←' },
-  { type: 'slideright', label: 'Deslizar →' },
-  { type: 'slideup', label: 'Deslizar ↑' },
-  { type: 'wipeleft', label: 'Cortina' },
-  { type: 'circleopen', label: 'Círculo' },
-  { type: 'zoomin', label: 'Zoom' },
+export const TRANSITIONS: { type: TransitionType; label: string; icon: string }[] = [
+  { type: 'cut', label: 'Corte seco', icon: '✂' },
+  { type: 'fade', label: 'Dissolver', icon: '◐' },
+  { type: 'fadeblack', label: 'Preto', icon: '●' },
+  { type: 'fadewhite', label: 'Flash branco', icon: '○' },
+  { type: 'slideleft', label: 'Deslizar ←', icon: '←' },
+  { type: 'slideright', label: 'Deslizar →', icon: '→' },
+  { type: 'slideup', label: 'Deslizar ↑', icon: '↑' },
+  { type: 'wipeleft', label: 'Cortina', icon: '▤' },
+  { type: 'circleopen', label: 'Círculo', icon: '◎' },
+  { type: 'zoomin', label: 'Zoom', icon: '⊕' },
 ];
 
 export interface Transition {

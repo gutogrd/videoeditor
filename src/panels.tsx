@@ -129,7 +129,7 @@ export function Inspector({ project, selection, time, update, actions }: {
                   set({ transition: type === 'cut' ? undefined : { type, duration: c.transition?.duration ?? 0.4 } });
                 }}
               >
-                {TRANSITIONS.map((t) => <option key={t.type} value={t.type}>{t.label}</option>)}
+                {TRANSITIONS.map((t) => <option key={t.type} value={t.type}>{t.icon} {t.label}</option>)}
               </select>
               {c.transition && c.transition.type !== 'cut' && (
                 <label className="inline">Duração<Num value={c.transition.duration} step={0.05} min={0.05} onChange={(v) => set({ transition: { ...c.transition!, duration: Math.max(0.05, v) } })} /></label>

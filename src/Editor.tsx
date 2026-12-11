@@ -239,7 +239,7 @@ export function Editor({ slug, onExit }: { slug: string; onExit: () => void }) {
             onChange={(e) => act.setTransition(e.target.value as TransitionType)}
             title="Transição na entrada do trecho selecionado"
           >
-            {TRANSITIONS.map((t) => <option key={t.type} value={t.type}>⧓ {t.label}</option>)}
+            {TRANSITIONS.map((t) => <option key={t.type} value={t.type}>{t.icon} {t.label}</option>)}
           </select>
           <button onClick={() => selClip && act.removeSilences(selClip.id)} disabled={!selClip}>🔇 Tirar silêncios</button>
           <span className="sep" />

@@ -1,5 +1,5 @@
 import { useMemo, useRef } from 'react';
-import type { Project } from '../shared/types';
+import { TRANSITIONS, type Project } from '../shared/types';
 import { clipLength, fmtTime, layout, round, totalDuration } from '../shared/timeline';
 
 export type Selection = { kind: 'clip' | 'text' | 'note'; id: string } | null;
@@ -149,10 +149,31 @@ export function Timeline({ project, time, pps, selection, onSeek, onSelect, onRe
                 title={`${c.name ?? ''}\n${src?.label ?? ''} ${c.in.toFixed(2)}–${c.out.toFixed(2)}s`}
               >
                 <div className="handle left" onPointerDown={(e) => trim(e, c.id, 'in')} />
-                {pc.transitionIn > 0 && <span className="tr-badge" title={c.transition?.type}>⧓</span>}
                 <span className="clip-name">{c.name || src?.label || 'trecho'}</span>
                 <span className="clip-dur">{clipLength(c).toFixed(1)}s</span>
                 <div className="handle right" onPointerDown={(e) => trim(e, c.id, 'out')} />
+              </div>
+            );
+          })}
+          {placed.map((pc) => {
+            if (pc.transitionIn <= 0) return null;
+            const c = pc.clip;
+            const info = TRANSITIONS.find((t) => t.type === c.transition?.type);
+            const label = `${info?.label ?? c.transition?.type} · ${pc.transitionIn.toFixed(1).replace('.', ',')}s`;
+            return (
+              <div
+                key={`tr-${c.id}`}
+                className={`tr-zone ${sel('clip', c.id) ? 'selected' : ''}`}
+                style={{ left: 12 + pc.start * pps, width: Math.max(2, pc.transitionIn * pps) }}
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  onSelect({ kind: 'clip', id: c.id });
+                  onSeek(pc.start);
+                }}
+                title={`Transição: ${label}\n(clique para editar no trecho que entra)`}
+              >
+                <span className="tr-icon">{info?.icon ?? '⧓'}</span>
+                <span className="tr-label">{label}</span>
               </div>
             );
           })}
