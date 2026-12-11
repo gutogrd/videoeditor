@@ -110,10 +110,28 @@ export async function probe(file: string): Promise<Omit<Source, 'id' | 'file' | 
 }
 
 /** Registra um arquivo que já está em projects/<slug>/media como fonte do projeto. */
+const IMAGE_EXT = /\.(png|jpe?g|webp|svg)$/i;
+
+/** imagem (para camadas): largura e altura pelo ffprobe; SVG pelo próprio arquivo */
+async function probeImage(abs: string): Promise<Omit<Source, 'id' | 'file' | 'label'>> {
+  let width = 1000, height = 1000;
+  if (/\.svg$/i.test(abs)) {
+    const txt = fs.readFileSync(abs, 'utf8');
+    const vb = /viewBox="[\d.\s-]*?([\d.]+)\s+([\d.]+)"/.exec(txt);
+    const w = /\swidth="([\d.]+)/.exec(txt), h = /\sheight="([\d.]+)/.exec(txt);
+    width = Number(w?.[1] ?? vb?.[1] ?? 1000); height = Number(h?.[1] ?? vb?.[2] ?? 1000);
+  } else {
+    const r = await run('ffprobe', ['-v', 'error', '-print_format', 'json', '-show_streams', abs]);
+    const v = r.code === 0 ? JSON.parse(r.stdout).streams?.[0] : null;
+    if (v) { width = v.width; height = v.height; }
+  }
+  return { duration: 0, width, height, fps: 0, hasAudio: false, kind: 'image' };
+}
+
 export async function addSource(slug: string, fileName: string, label?: string): Promise<Source> {
   const rel = path.posix.join('media', fileName);
   const abs = path.join(projectDir(slug), rel);
-  const meta = await probe(abs);
+  const meta = IMAGE_EXT.test(fileName) ? await probeImage(abs) : await probe(abs);
   const silences = meta.hasAudio ? await detectSilences(abs).catch(() => []) : [];
   const p = readProject(slug);
   const existing = p.sources.find((s) => s.file === rel);

@@ -3,7 +3,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { addSource, createProject, detectSilences, listProjects, projectDir, readProject, run, writeProject } from '../server/store';
-import { renderProject } from '../server/render';
+import { renderProject, type RenderOptions } from '../server/render';
+import { COMPONENTS } from '../src/motion/components';
 import { fmtTime, layout, locate, totalDuration } from '../shared/timeline';
 import { uid } from '../shared/types';
 
@@ -52,7 +53,7 @@ async function main() {
         const dest = path.join(media, name);
         if (path.resolve(f) !== dest) fs.copyFileSync(f, dest);
         const src = await addSource(slug, name);
-        if (flags.add) {
+        if (flags.add && src.kind !== 'image') {
           const p = readProject(slug);
           p.clips.push({ id: uid('c'), sourceId: src.id, in: 0, out: src.duration, name: src.label });
           writeProject(slug, p);
@@ -88,6 +89,16 @@ async function main() {
         console.log(`\nTextos:`);
         for (const x of p.texts) console.log(`  ${x.id} [${t(x.start)} → ${t(x.end)}] ${x.position} ${x.size}px: ${JSON.stringify(x.text)}`);
       }
+      if (p.layers?.length) {
+        console.log(`\nCamadas (faixa maior fica por cima):`);
+        for (const l of [...p.layers].sort((a, b) => b.track - a.track || a.start - b.start)) {
+          const what = l.kind === 'component' ? `${l.component} ${JSON.stringify(l.props)}` : l.kind === 'text' ? `texto ${JSON.stringify(l.text)}` : `imagem ${l.sourceId}`;
+          const anim = [l.enter ? `entra ${l.enter.anim} ${l.enter.duration}s` : '', l.exit ? `sai ${l.exit.anim} ${l.exit.duration}s` : '', l.keyframes?.length ? `${l.keyframes.length} keyframes` : '', l.hidden ? 'oculta' : '']
+            .filter(Boolean)
+            .join(', ');
+          console.log(`  ${l.id} faixa ${l.track} [${t(l.start)} → ${t(l.end)}] "${l.name ?? ''}" ${what}${anim ? ` (${anim})` : ''}`);
+        }
+      }
       const open = p.notes.filter((x) => x.status === 'open');
       console.log(`\nObservações (${open.length} abertas de ${p.notes.length}):`);
       for (const x of [...p.notes].sort((a, b) => a.time - b.time)) {
@@ -115,8 +126,16 @@ async function main() {
     case 'frame': {
       // frame <slug> <tempo na timeline> → PNG do quadro, para o Claude "ver" o ponto
       const [slug, time] = pos;
-      if (!slug || time === undefined) die('uso: frame <slug> <segundos>');
+      if (!slug || time === undefined) die('uso: frame <slug> <segundos> [--camadas]');
       const p = readProject(slug);
+      if (flags.camadas) {
+        // quadro final de verdade (cortes, zoom, textos e camadas), pelo mesmo render do MP4
+        const out = path.join(projectDir(slug), 'frames', `t${Number(time).toFixed(2)}-final.png`);
+        fs.mkdirSync(path.dirname(out), { recursive: true });
+        await renderProject(p, projectDir(slug), out, () => {}, { format: 'png', from: Number(time) });
+        console.log(out);
+        break;
+      }
       const at = locate(layout(p), Number(time)) ?? die('timeline vazia');
       const src = p.sources.find((s) => s.id === at.placed.clip.sourceId)!;
       const out = path.join(projectDir(slug), 'frames', `t${Number(time).toFixed(2)}.png`);
@@ -128,16 +147,33 @@ async function main() {
     }
 
     case 'render': {
-      const slug = pos[0] ?? die('uso: render <slug> [--out arquivo.mp4]');
+      const slug = pos[0] ?? die('uso: render <slug> [--format mp4|gif|png] [--crf 20] [--from s] [--to s] [--out arquivo]');
       const p = readProject(slug);
-      const out = flags.out ? path.resolve(flags.out) : path.join(projectDir(slug), 'renders', `${slug}.mp4`);
+      const opts: RenderOptions = {
+        format: (flags.format as RenderOptions['format']) ?? 'mp4',
+        crf: flags.crf ? Number(flags.crf) : undefined,
+        from: flags.from ? Number(flags.from) : undefined,
+        to: flags.to ? Number(flags.to) : undefined,
+      };
+      if (!['mp4', 'gif', 'png'].includes(opts.format!)) die('--format deve ser mp4, gif ou png');
+      const out = flags.out ? path.resolve(flags.out) : path.join(projectDir(slug), 'renders', `${slug}.${opts.format}`);
       let last = -1;
       await renderProject(p, projectDir(slug), out, (x) => {
         const pct = Math.floor(x * 10) * 10;
         if (pct !== last) process.stdout.write(`${pct}% `);
         last = pct;
-      });
+      }, opts);
       console.log(`\n${out}`);
+      break;
+    }
+
+    case 'components': {
+      // componentes do GC Motion que viram camadas (kind: "component")
+      for (const c of COMPONENTS) {
+        console.log(`\n${c.name}  (${c.group}, ${c.duration}s) ${c.description}`);
+        for (const f of c.fields) console.log(`  ${f.key}: ${f.type}${f.options ? ` [${f.options.map((o) => o.value).join('|')}]` : ''}  ${f.label}${f.hint ? ` · ${f.hint}` : ''}`);
+        console.log(`  exemplo: ${JSON.stringify(c.defaults)}`);
+      }
       break;
     }
 
@@ -148,8 +184,10 @@ async function main() {
   import <slug> <arquivos...> [--add]    copia mídia para o projeto (--add coloca na timeline)
   summary <slug>                         resumo legível: timeline, textos e observações
   silences <slug> <sourceId>             lista os silêncios de uma fonte
-  frame <slug> <segundos>                exporta o quadro desse ponto da timeline (PNG)
-  render <slug> [--out arquivo.mp4]      renderiza o vídeo final`);
+  frame <slug> <segundos> [--camadas]    exporta o quadro desse ponto (PNG); --camadas = quadro final com camadas
+  components                             lista os componentes do GC Motion e seus campos
+  render <slug> [--format mp4|gif|png] [--crf 15|20|28] [--from s] [--to s] [--out arquivo]
+                                         renderiza o vídeo final (ou um trecho, GIF ou um quadro)`);
   }
 }
 

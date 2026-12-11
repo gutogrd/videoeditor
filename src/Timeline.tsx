@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { TRANSITIONS, type Project, type TransitionType } from '../shared/types';
+import { TRANSITIONS, type Layer, type Project, type TransitionType } from '../shared/types';
+import { componentDef } from './motion/components';
 import { Icon, TransitionIcon } from './icons';
 import { clipLength, fmtTime, layout, round, totalDuration } from '../shared/timeline';
 
-export type Selection = { kind: 'clip' | 'text' | 'note'; id: string } | null;
+export type Selection = { kind: 'clip' | 'text' | 'note' | 'layer'; id: string } | null;
 
 interface Props {
   project: Project;
@@ -59,7 +60,7 @@ export function Timeline({ project, time, pps, selection, onSeek, onSelect, onRe
 
   // arrastar no fundo/régua move o cursor
   const scrub = (e: React.PointerEvent) => {
-    if ((e.target as HTMLElement).closest('.block, .handle, .note-pin')) return;
+    if ((e.target as HTMLElement).closest('.block, .handle, .note-pin, .tr-add, .tr-zone')) return;
     onSeek(tAt(e.clientX));
     const move = (ev: PointerEvent) => onSeek(tAt(ev.clientX));
     const up = () => {
@@ -137,6 +138,49 @@ export function Timeline({ project, time, pps, selection, onSeek, onSelect, onRe
     window.addEventListener('pointerup', up);
   };
 
+  // arrastar uma camada: move (e troca de faixa na vertical), ou muda início/fim pelas bordas
+  const ROW = 30;
+  const dragLayer = (e: React.PointerEvent, id: string, mode: 'move' | 'start' | 'end') => {
+    e.stopPropagation();
+    const l = (project.layers ?? []).find((x) => x.id === id)!;
+    const x0 = e.clientX, y0 = e.clientY;
+    const orig = { start: l.start, end: l.end, track: l.track };
+    onSelect({ kind: 'layer', id });
+    let moved = false;
+    const move = (ev: PointerEvent) => {
+      const d = (ev.clientX - x0) / pps;
+      if (!moved) {
+        if (Math.abs(ev.clientX - x0) < 3 && Math.abs(ev.clientY - y0) < 6) return;
+        moved = true;
+        onCheckpoint();
+      }
+      onLiveChange((p) => ({
+        ...p,
+        layers: (p.layers ?? []).map((x) => {
+          if (x.id !== id) return x;
+          if (mode === 'move') {
+            const st = Math.max(0, orig.start + d);
+            const track = Math.max(0, orig.track - Math.round((ev.clientY - y0) / ROW));
+            return { ...x, start: round(st, 2), end: round(st + orig.end - orig.start, 2), track };
+          }
+          if (mode === 'start') return { ...x, start: round(Math.min(Math.max(0, orig.start + d), orig.end - 0.1), 2) };
+          return { ...x, end: round(Math.max(orig.end + d, orig.start + 0.1), 2) };
+        }),
+      }));
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      if (!moved) onSeek(Math.max(orig.start, Math.min(orig.end - 0.001, tAt(x0))));
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+  const layers = project.layers ?? [];
+  const nTracks = layers.length ? Math.max(...layers.map((l) => l.track)) + 2 : 1; // sempre uma faixa livre em cima
+  const layerLabel = (l: Layer) =>
+    l.name || (l.kind === 'component' ? componentDef(l.component)?.label ?? l.component : l.kind === 'text' ? l.text.replace(/\n/g, ' ') : project.sources.find((s) => s.id === l.sourceId)?.label ?? 'imagem');
+
   // marcas da régua
   const step = pps >= 120 ? 0.5 : pps >= 50 ? 1 : pps >= 20 ? 5 : 10;
   const ticks: number[] = [];
@@ -151,6 +195,28 @@ export function Timeline({ project, time, pps, selection, onSeek, onSelect, onRe
           {ticks.map((t) => (
             <div key={t} className="tick" style={{ left: 12 + t * pps }}>
               {Number.isInteger(t) && (t % (step < 1 ? 1 : step) === 0) ? fmtTime(t) : ''}
+            </div>
+          ))}
+        </div>
+
+        <div className="track track-layers" style={{ height: nTracks * ROW }}>
+          {Array.from({ length: nTracks }, (_, r) => (
+            <div key={r} className="layer-row" style={{ top: r * ROW, height: ROW }} />
+          ))}
+          {!layers.length && <div className="layer-empty">Camadas: use "＋ Camada" para inserir texto animado, imagem ou componente do GC Motion</div>}
+          {layers.map((l) => (
+            <div
+              key={l.id}
+              className={`block layer layer-${l.kind} ${sel('layer', l.id) ? 'selected' : ''} ${l.hidden ? 'is-hidden' : ''}`}
+              style={{ left: 12 + l.start * pps, width: Math.max(4, (l.end - l.start) * pps), top: (nTracks - 1 - l.track) * ROW + 2, height: ROW - 4 }}
+              onPointerDown={(e) => dragLayer(e, l.id, 'move')}
+              title={`${layerLabel(l)} · faixa ${l.track + 1}`}
+            >
+              <div className="handle left" onPointerDown={(e) => dragLayer(e, l.id, 'start')} />
+              {l.kind === 'component' ? <Icon.claude size={12} /> : l.kind === 'text' ? <Icon.text size={12} /> : <Icon.image size={12} />}
+              <span className="clip-name">{layerLabel(l)}</span>
+              {!!l.keyframes?.length && <span className="kf-dots">{l.keyframes.map((k, i) => <i key={i} style={{ left: k.t * pps }} />)}</span>}
+              <div className="handle right" onPointerDown={(e) => dragLayer(e, l.id, 'end')} />
             </div>
           ))}
         </div>

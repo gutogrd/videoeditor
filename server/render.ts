@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import type { Project, TextOverlay } from '../shared/types';
+import { hasLayers, renderLayers } from './layers';
 import { clipLength, effectiveTransition, totalDuration } from '../shared/timeline';
 
 const FONT_CANDIDATES = [
@@ -36,7 +37,20 @@ export interface RenderPlan {
   tempFiles: string[];
 }
 
-export function buildRender(project: Project, dir: string, outFile: string): RenderPlan {
+/** opções de saída, como na fila de render do Remotion */
+export interface RenderOptions {
+  /** mp4 (padrão), gif ou png (um quadro, no tempo `from`) */
+  format?: 'mp4' | 'gif' | 'png';
+  /** qualidade do H.264: 15 = alta, 20 = padrão, 28 = leve */
+  crf?: number;
+  /** trecho da timeline, em segundos (padrão: o vídeo inteiro) */
+  from?: number;
+  to?: number;
+  /** vídeo com as camadas (gerado por renderLayers), que começa em `from` */
+  overlayFile?: string;
+}
+
+export function buildRender(project: Project, dir: string, outFile: string, opts: RenderOptions = {}): RenderPlan {
   const { width: W, height: H, fps } = project.format;
   if (!project.clips.length) throw new Error('a timeline está vazia');
 
@@ -119,17 +133,38 @@ export function buildRender(project: Project, dir: string, outFile: string): Ren
     v = 'vout';
   }
 
+  // camadas (texto animado, imagens, componentes do GC Motion), por cima de tudo
+  const total = totalDuration(project);
+  const from = Math.max(0, Math.min(opts.from ?? 0, total));
+  const to = Math.max(from + 1 / fps, Math.min(opts.to ?? total, total));
+  if (opts.overlayFile) {
+    const ov = project.clips.length;
+    args.push('-i', opts.overlayFile);
+    filters.push(`[${ov}:v]setpts=PTS-STARTPTS+${n(from)}/TB[ovl]`);
+    filters.push(`[${v}][ovl]overlay=0:0:format=auto:eof_action=pass[vlay]`);
+    v = 'vlay';
+  }
+
+  // um quadro só: o áudio montado não tem saída, então vai para um sumidouro
+  if (opts.format === 'png') filters.push(`[${a}]anullsink`);
   args.push('-filter_complex', filters.join(';\n'));
-  args.push('-map', `[${v}]`, '-map', `[${a}]`);
+  args.push('-map', `[${v}]`);
+  const ranged = from > 0 || to < total - 1e-3;
+  if (opts.format === 'png') {
+    args.push('-ss', n(from), '-frames:v', '1', '-update', '1', '-progress', 'pipe:1', '-nostats', outFile);
+    return { args, duration: Math.max(0.1, from), tempFiles };
+  }
+  args.push('-map', `[${a}]`);
+  if (ranged) args.push('-ss', n(from), '-to', n(to));
   args.push(
     '-r', String(fps),
-    '-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-pix_fmt', 'yuv420p',
+    '-c:v', 'libx264', '-preset', 'medium', '-crf', String(opts.crf ?? 20), '-pix_fmt', 'yuv420p',
     '-c:a', 'aac', '-b:a', '192k',
     '-movflags', '+faststart',
     '-progress', 'pipe:1', '-nostats',
     outFile,
   );
-  return { args, duration: totalDuration(project), tempFiles };
+  return { args, duration: ranged ? to : total, tempFiles };
 }
 
 function drawtext(t: TextOverlay, textFile: string, font: string | null, H: number): string {
@@ -158,16 +193,58 @@ export interface RenderJob {
   finishedAt?: string;
 }
 
-export function renderProject(
+export async function renderProject(
   project: Project,
   dir: string,
   outFile: string,
   onProgress?: (p: number) => void,
+  opts: RenderOptions = {},
 ): Promise<void> {
-  const plan = buildRender(project, dir, outFile);
   fs.mkdirSync(path.dirname(outFile), { recursive: true });
+  const fmt = opts.format ?? (outFile.endsWith('.gif') ? 'gif' : outFile.endsWith('.png') ? 'png' : 'mp4');
+  const total = totalDuration(project);
+  const from = Math.max(0, Math.min(opts.from ?? 0, total));
+  // png: alguns quadros de folga, porque o -ss de saída pode cair no quadro seguinte ao das camadas
+  const to = fmt === 'png' ? Math.min(total, from + 0.2) : Math.min(opts.to ?? total, total);
+  const tmpDir = path.join(dir, '.tmp');
+  fs.mkdirSync(tmpDir, { recursive: true });
+  const cleanup: string[] = [];
+  // fases: camadas (se houver) → corte/FFmpeg → GIF (se pedido)
+  const phases = [hasLayers(project) ? 0.45 : 0, 1, fmt === 'gif' ? 0.25 : 0];
+  const sum = phases.reduce((x, y) => x + y, 0);
+  let done = 0;
+  const step = (i: number) => (p: number) => onProgress?.(Math.min(0.99, (done + phases[i] * p) / sum));
+  try {
+    let overlayFile: string | undefined;
+    if (phases[0]) {
+      overlayFile = path.join(tmpDir, `layers-${Date.now()}.mov`);
+      cleanup.push(overlayFile);
+      await renderLayers(project, dir, overlayFile, { from, to, onProgress: step(0) });
+      done += phases[0];
+    }
+    const videoOut = fmt === 'gif' ? path.join(tmpDir, `gif-src-${Date.now()}.mp4`) : outFile;
+    if (fmt === 'gif') cleanup.push(videoOut);
+    const plan = buildRender(project, dir, videoOut, { ...opts, format: fmt === 'png' ? 'png' : 'mp4', from, to: fmt === 'png' ? undefined : to, overlayFile });
+    cleanup.push(...plan.tempFiles);
+    await runFfmpeg(plan.args, dir, (sec) => step(1)(sec / Math.max(0.1, plan.duration)));
+    done += phases[1];
+    if (fmt === 'gif') {
+      const w = Math.min(540, project.format.width);
+      await runFfmpeg(
+        ['-y', '-hide_banner', '-i', videoOut, '-filter_complex', `fps=15,scale=${w}:-2:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=sierra2_4a`, '-progress', 'pipe:1', '-nostats', outFile],
+        dir,
+        (sec) => step(2)(sec / Math.max(0.1, to - from)),
+      );
+    }
+    onProgress?.(1);
+  } finally {
+    cleanup.forEach((f) => fs.rmSync(f, { force: true }));
+  }
+}
+
+function runFfmpeg(args: string[], cwd: string, onSec?: (s: number) => void): Promise<void> {
   return new Promise((resolve, reject) => {
-    const p = spawn('ffmpeg', plan.args, { cwd: dir });
+    const p = spawn('ffmpeg', args, { cwd });
     let stderr = '';
     p.stderr.on('data', (d) => {
       stderr += d;
@@ -175,18 +252,9 @@ export function renderProject(
     });
     p.stdout.on('data', (d: Buffer) => {
       const m = String(d).match(/out_time_us=(\d+)/g);
-      if (m && onProgress) {
-        const us = Number(m[m.length - 1].split('=')[1]);
-        onProgress(Math.min(0.99, us / 1e6 / Math.max(0.1, plan.duration)));
-      }
+      if (m && onSec) onSec(Number(m[m.length - 1].split('=')[1]) / 1e6);
     });
     p.on('error', reject);
-    p.on('close', (code) => {
-      plan.tempFiles.forEach((f) => fs.rmSync(f, { force: true }));
-      if (code === 0) {
-        onProgress?.(1);
-        resolve();
-      } else reject(new Error(stderr.split('\n').filter(Boolean).slice(-8).join('\n')));
-    });
+    p.on('close', (code) => (code === 0 ? resolve() : reject(new Error(stderr.split('\n').filter(Boolean).slice(-8).join('\n')))));
   });
 }

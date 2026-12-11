@@ -15,9 +15,7 @@ import {
   serialize,
   writeProject,
 } from './store';
-import { renderProject, type RenderJob } from './render';
-
-const jobs = new Map<string, RenderJob>();
+import { cancel, clearFinished, enqueue, listJobs } from './queue';
 
 const MIME: Record<string, string> = {
   '.mp4': 'video/mp4',
@@ -30,6 +28,10 @@ const MIME: Record<string, string> = {
   '.m4a': 'audio/mp4',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.svg': 'image/svg+xml',
+  '.gif': 'image/gif',
 };
 
 function json(res: ServerResponse, status: number, body: unknown) {
@@ -117,6 +119,13 @@ export function apiPlugin(): Plugin {
           if (parts[0] !== 'api') return next();
           const method = req.method ?? 'GET';
 
+          // fila de render: GET lista, DELETE /api/queue/<id> cancela um job que ainda não começou, DELETE /api/queue limpa os prontos
+          if (parts[1] === 'queue') {
+            if (method === 'GET') return json(res, 200, listJobs(url.searchParams.get('slug') ?? undefined));
+            if (method === 'DELETE' && parts[2]) return json(res, 200, cancel(parts[2]) ?? null);
+            if (method === 'DELETE') { clearFinished(); return json(res, 200, listJobs()); }
+          }
+
           if (parts[1] === 'projects' && parts.length === 2) {
             if (method === 'GET') return json(res, 200, listProjects());
             if (method === 'POST') {
@@ -173,24 +182,15 @@ export function apiPlugin(): Plugin {
             }
 
             if (sub === 'render') {
-              if (method === 'GET') return json(res, 200, jobs.get(slug) ?? { state: 'idle', progress: 0 });
+              // compatível com a versão anterior: GET = último job deste projeto, POST = entra na fila
+              if (method === 'GET') {
+                const j = listJobs(slug)[0];
+                return json(res, 200, j ?? { state: 'idle', progress: 0 });
+              }
               if (method === 'POST') {
-                if (jobs.get(slug)?.state === 'running') return json(res, 409, { error: 'já está renderizando' });
-                const p = readProject(slug);
-                const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-                const rel = `renders/${slug}-${stamp}.mp4`;
-                const job: RenderJob = { state: 'running', progress: 0, output: rel, startedAt: new Date().toISOString() };
-                jobs.set(slug, job);
-                renderProject(p, projectDir(slug), path.join(projectDir(slug), rel), (x) => (job.progress = x))
-                  .then(() => {
-                    job.state = 'done';
-                    job.finishedAt = new Date().toISOString();
-                  })
-                  .catch((e) => {
-                    job.state = 'error';
-                    job.error = String(e.message ?? e);
-                  });
-                return json(res, 202, job);
+                const body = await readBody(req);
+                const opts = body ? JSON.parse(body) : {};
+                return json(res, 202, enqueue(slug, opts));
               }
             }
 
@@ -199,7 +199,7 @@ export function apiPlugin(): Plugin {
               const files = fs.existsSync(dir)
                 ? fs
                     .readdirSync(dir)
-                    .filter((f) => f.endsWith('.mp4'))
+                    .filter((f) => /\.(mp4|gif|png)$/i.test(f))
                     .map((f) => ({ file: `renders/${f}`, mtime: fs.statSync(path.join(dir, f)).mtime.toISOString() }))
                     .sort((a, b) => b.mtime.localeCompare(a.mtime))
                 : [];

@@ -8,6 +8,7 @@ o mesmo projeto (`projects/<slug>/project.json`), aplica e responde nas observa�
 
 - Node.js 20+
 - FFmpeg no PATH (`ffmpeg` e `ffprobe`)
+- Para renderizar camadas e componentes: Playwright com Chromium (`npm i -D playwright && npx playwright install chromium`)
 
 ## Uso
 
@@ -22,7 +23,10 @@ npm run dev          # abre em http://localhost:5173
 4. Para o que você quer que o Claude faça, deixe uma **observação** (`N`) no ponto exato:
    "tira esse respiro", "gancho B aqui", "legenda nessa fala"…
 5. No Claude Code: *"abre o projeto X e aplica as observações"*.
-6. **Exportar → Renderizar vídeo** (ou `npm run -s cli -- render <slug>`).
+6. **＋ Camada** insere texto animado, imagem ou um componente do GC Motion (frase destaque, número,
+   funil, comparativo, CTA final…). No painel: entrada e saída animadas, posição, escala e keyframes.
+7. **Exportar**: MP4, GIF ou um quadro PNG; qualidade; vídeo inteiro ou só um trecho. Os pedidos entram
+   numa fila (ou `npm run -s cli -- render <slug> --format gif --from 3 --to 8`).
 
 ### Atalhos
 

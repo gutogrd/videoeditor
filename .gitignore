@@ -6,3 +6,4 @@ projects/*/.tmp/
 projects/*/frames/
 *.tmp
 dist-artifact/
+.cache/

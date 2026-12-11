@@ -118,6 +118,23 @@ export const Icon = {
       <path className="acc" d="M4.5 14v4.5A1.5 1.5 0 0 0 6 20h12a1.5 1.5 0 0 0 1.5-1.5V14" />
     </S>
   ),
+  image: (p: P) => (
+    <S {...p}>
+      <rect x="3.5" y="4.5" width="17" height="15" rx="2" />
+      <path className="sec" d="m4 17 5-5 4 4 2.5-2.5L20 18" />
+      <circle className="accf" cx="15.5" cy="9" r="1.6" stroke="none" />
+    </S>
+  ),
+  layers: (p: P) => (
+    <S {...p}>
+      <path d="m12 4 8.5 4.5L12 13 3.5 8.5 12 4Z" />
+      <path className="sec" d="m3.5 12.5 8.5 4.5 8.5-4.5" />
+      <path className="acc" d="m3.5 16 8.5 4.5 8.5-4.5" />
+    </S>
+  ),
+  keyframe: (p: P) => <S {...p}><path className="acc" d="M12 4.5 19.5 12 12 19.5 4.5 12 12 4.5Z" /></S>,
+  eye: (p: P) => <S {...p}><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" /><circle className="acc" cx="12" cy="12" r="3" /></S>,
+  queue: (p: P) => <S {...p}><path d="M4 6h11M4 12h11M4 18h7" /><path className="acc" d="m17 15 4 3-4 3v-6Z" /></S>,
   check: (p: P) => <S {...p}><path className="acc" d="m5 12.5 4.5 4.5L19 7.5" /></S>,
 };
 

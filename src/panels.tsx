@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from './icons';
+import { LayerInspector } from './LayerPanel';
 import { FORMATS, TRANSITIONS, type Clip, type Note, type Project, type TextOverlay, type TransitionType } from '../shared/types';
 import { clipLength, fmtTime } from '../shared/timeline';
-import { backend, type RenderFile, type RenderJob } from './backend';
+import { backend, type RenderFile, type RenderJob, type RenderOpts } from './backend';
 import type { Selection } from './Timeline';
 
 type Update = (fn: (p: Project) => Project) => void;
@@ -77,22 +78,22 @@ export function ProjectPanel({ slug, project, update, onAddSource, onUpload, upl
           onDragLeave={() => setOver(false)}
           onDrop={(e) => { e.preventDefault(); setOver(false); if (e.dataTransfer.files.length) onUpload(e.dataTransfer.files); }}
         >
-          {uploading ?? 'Arraste vídeos aqui ou clique para escolher'}
-          <input ref={input} type="file" accept="video/*,audio/*" multiple hidden onChange={(e) => e.target.files && onUpload(e.target.files)} />
+          {uploading ?? 'Arraste vídeos ou imagens aqui, ou clique para escolher'}
+          <input ref={input} type="file" accept="video/*,audio/*,image/png,image/jpeg,image/webp,image/svg+xml" multiple hidden onChange={(e) => e.target.files && onUpload(e.target.files)} />
         </div>}
         <ul className="sources">
           {project.sources.map((s) => (
             <li key={s.id}>
-              <video src={backend.mediaUrl(slug, s.file) + '#t=0.5'} preload="metadata" muted />
+              {s.kind === 'image' ? <img className="src-thumb" src={backend.mediaUrl(slug, s.file)} alt="" /> : <video src={backend.mediaUrl(slug, s.file) + '#t=0.5'} preload="metadata" muted />}
               <div className="src-info">
                 <input
                   className="src-label"
                   value={s.label}
                   onChange={(e) => update((p) => ({ ...p, sources: p.sources.map((x) => (x.id === s.id ? { ...x, label: e.target.value } : x)) }))}
                 />
-                <small>{fmtTime(s.duration)} · {s.width}x{s.height}{s.hasAudio ? '' : ' · sem áudio'}</small>
+                <small>{s.kind === 'image' ? `imagem · ${s.width}x${s.height}` : `${fmtTime(s.duration)} · ${s.width}x${s.height}${s.hasAudio ? '' : ' · sem áudio'}`}</small>
               </div>
-              <button title="Adicionar ao fim da timeline" onClick={() => onAddSource(s.id)}><Icon.plus /></button>
+              <button title={s.kind === 'image' ? 'Inserir como camada no cursor' : 'Adicionar ao fim da timeline'} onClick={() => onAddSource(s.id)}><Icon.plus /></button>
             </li>
           ))}
         </ul>
@@ -103,7 +104,7 @@ export function ProjectPanel({ slug, project, update, onAddSource, onUpload, upl
 
 /* ---------------- Propriedades ---------------- */
 
-export function Inspector({ project, selection, time, update, actions }: {
+export function Inspector({ project, selection, time, update, actions, onSeek }: {
   project: Project;
   selection: Selection;
   time: number;
@@ -113,7 +114,9 @@ export function Inspector({ project, selection, time, update, actions }: {
     duplicateClip: (id: string) => void;
     remove: () => void;
     removeSilences: (id: string) => void;
+    duplicateLayer: (id: string) => void;
   };
+  onSeek: (t: number) => void;
 }) {
   if (!selection) return <div className="panel-scroll"><p className="hint">Selecione um trecho, texto ou observação na timeline.</p><Shortcuts /></div>;
 
@@ -193,6 +196,12 @@ export function Inspector({ project, selection, time, update, actions }: {
         </section>
       </div>
     );
+  }
+
+  if (selection.kind === 'layer') {
+    const l = (project.layers ?? []).find((x) => x.id === selection.id);
+    if (!l) return null;
+    return <LayerInspector project={project} layer={l} time={time} update={update} onSeek={onSeek} onRemove={actions.remove} onDuplicate={() => actions.duplicateLayer(l.id)} />;
   }
 
   if (selection.kind === 'text') {
@@ -357,49 +366,106 @@ export function NotesPanel({ project, time, selection, update, onSeek, composeSi
   );
 }
 
-/* ---------------- Exportar ---------------- */
+/* ---------------- Exportar (fila de render) ---------------- */
 
-export function ExportPanel({ slug, flush, name }: { slug: string; flush: () => Promise<void>; name: string }) {
-  const [job, setJob] = useState<RenderJob>({ state: 'idle', progress: 0 });
+const QUALITY = [
+  { crf: 15, label: 'Alta (arquivo maior)' },
+  { crf: 20, label: 'Padrão (Meta Ads / TikTok)' },
+  { crf: 28, label: 'Leve (para revisar no celular)' },
+];
+const STATE: Record<string, string> = { queued: 'Na fila', running: 'Renderizando', done: 'Pronto', error: 'Erro', canceled: 'Cancelado', idle: '' };
+
+export function ExportPanel({ slug, flush, name, time, total }: { slug: string; flush: () => Promise<void>; name: string; time: number; total: number }) {
+  const [jobs, setJobs] = useState<RenderJob[]>([]);
   const [renders, setRenders] = useState<RenderFile[]>([]);
   const [copied, setCopied] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [format, setFormat] = useState<'mp4' | 'gif' | 'png'>('mp4');
+  const [crf, setCrf] = useState(20);
+  const [ranged, setRanged] = useState(false);
+  const [from, setFrom] = useState(0);
+  const [to, setTo] = useState(Math.round(total * 100) / 100);
   const refresh = () => backend.renders(slug).then(setRenders).catch(() => {});
+  const poll = () => backend.queue(slug).then(setJobs).catch(() => {});
   useEffect(() => {
-    backend.renderStatus(slug).then(setJob).catch(() => {});
     refresh();
+    poll();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug]);
+  const active = jobs.some((j) => j.state === 'queued' || j.state === 'running');
   useEffect(() => {
-    if (job.state !== 'running') return;
-    const t = setInterval(() => backend.renderStatus(slug).then((j) => {
-      setJob(j);
-      if (j.state !== 'running') refresh();
-    }), 700);
+    if (!active) return;
+    const t = setInterval(async () => {
+      const js = await backend.queue(slug).catch(() => null);
+      if (!js) return;
+      setJobs((prev) => {
+        if (js.some((j) => j.state === 'done' && prev.find((p) => p.id === j.id)?.state !== 'done')) refresh();
+        return js;
+      });
+    }, 700);
     return () => clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [job.state, slug]);
+  }, [active, slug]);
 
-  const start = async () => {
+  const opts = (): RenderOpts =>
+    format === 'png' ? { format, from: Math.round(time * 1000) / 1000 } : { format, crf, ...(ranged ? { from, to } : {}) };
+  const add = async () => {
     await flush();
+    setError(null);
     try {
-      setJob(await backend.render(slug));
+      const j = await backend.render(slug, opts());
+      setJobs((x) => [j, ...x]);
     } catch (e: any) {
-      setJob({ state: 'error', progress: 0, error: e.message });
+      setError(e.message);
     }
   };
-  const ask = `Renderiza o projeto "${name}" (${slug}) e aplica as observações abertas antes.`;
+  const describe = () => {
+    const o = opts();
+    if (o.format === 'png') return `um PNG do quadro em ${fmtTime(o.from ?? 0, true)}`;
+    const what = o.format === 'gif' ? 'um GIF' : 'o MP4';
+    const q = QUALITY.find((x) => x.crf === o.crf)?.label.split(' (')[0].toLowerCase();
+    return `${what}${o.format === 'mp4' ? ` em qualidade ${q} (CRF ${o.crf})` : ''}${ranged ? ` só de ${fmtTime(from, true)} a ${fmtTime(to, true)}` : ''}`;
+  };
+  const ask = `Renderiza ${describe()} do projeto "${name}" (${slug}) e aplica as observações abertas antes.`;
+
   return (
     <div className="panel-scroll">
       <section>
-        <h3>Exportar MP4</h3>
+        <h3><Icon.export size={13} /> Exportar</h3>
+        <label>Formato
+          <select value={format} onChange={(e) => setFormat(e.target.value as 'mp4' | 'gif' | 'png')}>
+            <option value="mp4">MP4 (H.264 + AAC)</option>
+            <option value="gif">GIF (540 px, 15 fps, sem som)</option>
+            <option value="png">PNG do quadro no cursor</option>
+          </select>
+        </label>
+        {format === 'mp4' && (
+          <label>Qualidade
+            <select value={crf} onChange={(e) => setCrf(Number(e.target.value))}>
+              {QUALITY.map((q) => <option key={q.crf} value={q.crf}>{q.label}</option>)}
+            </select>
+          </label>
+        )}
+        {format === 'png' ? (
+          <small className="muted" style={{ marginBottom: 10 }}>Quadro em {fmtTime(time, true)} (leve o cursor até o ponto desejado).</small>
+        ) : (
+          <>
+            <label className="inline" style={{ marginBottom: 8 }}><input type="checkbox" checked={ranged} onChange={(e) => setRanged(e.target.checked)} /> Só um trecho</label>
+            {ranged && (
+              <div className="row">
+                <label>De (s)<input type="number" step={0.1} min={0} value={from} onChange={(e) => setFrom(Math.max(0, Number(e.target.value)))} /></label>
+                <label>Até (s)<input type="number" step={0.1} value={to} onChange={(e) => setTo(Math.max(from + 0.1, Number(e.target.value)))} /></label>
+                <button onClick={() => setFrom(Math.round(time * 100) / 100)} title="Início no cursor">⇤ cursor</button>
+                <button onClick={() => setTo(Math.round(time * 100) / 100)} title="Fim no cursor">cursor ⇥</button>
+              </div>
+            )}
+          </>
+        )}
         {backend.canRender ? (
           <>
-            <button className="primary big" disabled={job.state === 'running'} onClick={start}>
-              {job.state === 'running' ? `Renderizando… ${Math.round(job.progress * 100)}%` : 'Renderizar vídeo'}
-            </button>
-            {job.state === 'running' && <div className="progress"><div style={{ width: `${job.progress * 100}%` }} /></div>}
-            {job.state === 'error' && <pre className="error">{job.error}</pre>}
-            <small className="muted">H.264 + AAC, pronto para Meta Ads / TikTok. O arquivo fica em projects/{slug}/renders/.</small>
+            <button className="primary big" onClick={add}><Icon.queue /> Adicionar à fila</button>
+            {error && <pre className="error">{error}</pre>}
+            <small className="muted">Camadas e componentes do GC Motion são desenhados quadro a quadro, como no Remotion. Os arquivos ficam em projects/{slug}/renders/.</small>
           </>
         ) : (
           <>
@@ -418,17 +484,34 @@ export function ExportPanel({ slug, flush, name }: { slug: string; flush: () => 
                 }
               }}
             >
-              {copied ? 'Copiado ✓' : 'Copiar pedido'}
+              {copied ? <><Icon.check /> Copiado</> : 'Copiar pedido'}
             </button>
           </>
         )}
       </section>
+      {backend.canRender && (
+        <section>
+          <div className="row spread"><h3 style={{ margin: 0 }}>Fila</h3>{jobs.some((j) => !['queued', 'running'].includes(j.state)) && <button onClick={() => backend.clearQueue().then(poll)}>Limpar prontos</button>}</div>
+          {!jobs.length && <small className="muted">Nada na fila.</small>}
+          {jobs.map((j) => (
+            <div key={j.id} className={`queue-item q-${j.state}`}>
+              <div className="row spread">
+                <span className="q-out">{j.output?.replace('renders/', '')}</span>
+                <span className="q-state">{STATE[j.state]}{j.state === 'running' ? ` ${Math.round(j.progress * 100)}%` : ''}</span>
+              </div>
+              {(j.state === 'running' || j.state === 'queued') && <div className="progress"><div style={{ width: `${j.progress * 100}%` }} /></div>}
+              {j.state === 'queued' && <button onClick={() => backend.cancel(j.id!).then(poll)}>Cancelar</button>}
+              {j.state === 'error' && <pre className="error">{j.error}</pre>}
+            </div>
+          ))}
+        </section>
+      )}
       <section>
-        <div className="row spread"><h3>Renderizados</h3><button onClick={refresh}>Atualizar</button></div>
-        {!renders.length && <small className="muted">Nenhum vídeo exportado ainda.</small>}
+        <div className="row spread"><h3 style={{ margin: 0 }}>Renderizados</h3><button onClick={refresh}>Atualizar</button></div>
+        {!renders.length && <small className="muted">Nenhum arquivo exportado ainda.</small>}
         {renders.map((r, i) => (
           <div key={r.file} className="render-item">
-            {i === 0 && <video src={r.url} controls preload="metadata" />}
+            {i === 0 && (/\.(png|gif)$/i.test(r.file) ? <img src={r.url} alt="" style={{ width: '100%', borderRadius: 6 }} /> : <video src={r.url} controls preload="metadata" />)}
             {backend.canRender ? <a href={r.url} download>{r.file.replace('renders/', '')}</a> : <span>{r.file.replace('renders/', '')}</span>}
             <small className="muted">{new Date(r.mtime).toLocaleString('pt-BR')}</small>
           </div>

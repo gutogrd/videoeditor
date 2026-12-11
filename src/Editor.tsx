@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import logo from './assets/logo-gc.png';
 import { Icon, TransitionIcon } from './icons';
-import { TRANSITIONS, uid, type Project, type TransitionType } from '../shared/types';
+import { TRANSITIONS, uid, type Layer, type Project, type TransitionType } from '../shared/types';
+import { componentDef } from './motion/components';
+import { AddLayerButton } from './AddLayer';
 import { fmtTime, layout, totalDuration } from '../shared/timeline';
 import * as ops from '../shared/ops';
 import { backend } from './backend';
@@ -68,11 +70,44 @@ export function Editor({ slug, onExit }: { slug: string; onExit: () => void }) {
         update((p) => {
           if (selection.kind === 'clip') return ops.removeClip(p, selection.id);
           if (selection.kind === 'text') return { ...p, texts: p.texts.filter((x) => x.id !== selection.id) };
+          if (selection.kind === 'layer') return { ...p, layers: (p.layers ?? []).filter((x) => x.id !== selection.id) };
           return { ...p, notes: p.notes.filter((x) => x.id !== selection.id) };
         });
         setSelection(null);
       },
       moveClip: (id: string, d: -1 | 1) => update((p) => ops.moveClip(p, id, d)),
+      /** insere uma camada no cursor, na primeira faixa livre naquele intervalo */
+      addLayer: (spec: { kind: 'text' } | { kind: 'image'; sourceId: string } | { kind: 'component'; component: string }) => {
+        const id = uid('l');
+        update((p) => {
+          const def = spec.kind === 'component' ? componentDef(spec.component) : undefined;
+          const start = Math.round(time * 100) / 100;
+          const end = Math.round((time + (def?.duration ?? 3)) * 100) / 100;
+          const ls = p.layers ?? [];
+          let track = 0;
+          while (ls.some((l) => l.track === track && l.start < end && l.end > start)) track++;
+          const base = { id, track, start, end, enter: { anim: 'fade' as const, duration: 0.3 }, exit: { anim: 'fade' as const, duration: 0.25 } };
+          const layer: Layer =
+            spec.kind === 'component'
+              ? { ...base, kind: 'component', component: spec.component, props: { ...(def?.defaults ?? {}) }, enter: { anim: 'none', duration: 0.3 }, exit: { anim: 'fade', duration: 0.3 } }
+              : spec.kind === 'image'
+                ? { ...base, kind: 'image', sourceId: spec.sourceId, width: 600, radius: 24, enter: { anim: 'pop', duration: 0.4 } }
+                : { ...base, kind: 'text', text: 'Texto animado', size: 96, weight: 800, color: '#ffffff', align: 'center', font: 'sans', width: 920, byWord: true, enter: { anim: 'rise', duration: 0.4 } };
+          return { ...p, layers: [...ls, layer] };
+        });
+        setSelection({ kind: 'layer', id });
+        setTab('props');
+      },
+      duplicateLayer: (id: string) => {
+        const nid = uid('l');
+        update((p) => {
+          const l = (p.layers ?? []).find((x) => x.id === id);
+          if (!l) return p;
+          const len = l.end - l.start;
+          return { ...p, layers: [...(p.layers ?? []), { ...l, id: nid, start: l.end, end: Math.round((l.end + len) * 100) / 100 }] };
+        });
+        setSelection({ kind: 'layer', id: nid });
+      },
       duplicateClip: (id: string) => update((p) => ops.duplicateClip(p, id)),
       addText: () => {
         const id = uid('t');
@@ -204,7 +239,7 @@ export function Editor({ slug, onExit }: { slug: string; onExit: () => void }) {
         <code className="slug" title="Diga ao Claude o nome do projeto">{slug}</code>
       </header>
 
-      <aside className="left"><ProjectPanel slug={slug} project={project} update={update} onAddSource={(id) => update((p) => ops.appendSource(p, id))} onUpload={upload} uploading={uploading} /></aside>
+      <aside className="left"><ProjectPanel slug={slug} project={project} update={update} onAddSource={(id) => (project.sources.find((x) => x.id === id)?.kind === 'image' ? act.addLayer({ kind: 'image', sourceId: id }) : update((p) => ops.appendSource(p, id)))} onUpload={upload} uploading={uploading} /></aside>
 
       <main className="center">
         <Preview slug={slug} project={project} time={time} playing={playing} onTime={setTime} onEnd={() => setPlaying(false)} />
@@ -217,10 +252,10 @@ export function Editor({ slug, onExit }: { slug: string; onExit: () => void }) {
           <button className={tab === 'notes' ? 'on' : ''} onClick={() => setTab('notes')}>Observações{openNotes ? <span className="badge">{openNotes}</span> : null}</button>
           <button className={tab === 'export' ? 'on' : ''} onClick={() => setTab('export')}>Exportar</button>
         </nav>
-        {tab === 'media' && <ProjectPanel slug={slug} project={project} update={update} onAddSource={(id) => update((p) => ops.appendSource(p, id))} onUpload={upload} uploading={uploading} />}
-        {tab === 'props' && <Inspector project={project} selection={selection} time={time} update={update} actions={act} />}
+        {tab === 'media' && <ProjectPanel slug={slug} project={project} update={update} onAddSource={(id) => (project.sources.find((x) => x.id === id)?.kind === 'image' ? act.addLayer({ kind: 'image', sourceId: id }) : update((p) => ops.appendSource(p, id)))} onUpload={upload} uploading={uploading} />}
+        {tab === 'props' && <Inspector project={project} selection={selection} time={time} update={update} actions={act} onSeek={seek} />}
         {tab === 'notes' && <NotesPanel project={project} time={time} selection={selection} update={update} onSeek={seek} composeSignal={compose} />}
-        {tab === 'export' && <ExportPanel slug={slug} flush={flush} name={project.name} />}
+        {tab === 'export' && <ExportPanel slug={slug} flush={flush} name={project.name} time={time} total={total} />}
       </aside>
 
       <section className="bottom">
@@ -245,7 +280,8 @@ export function Editor({ slug, onExit }: { slug: string; onExit: () => void }) {
           </select></span>
           <button onClick={() => selClip && act.removeSilences(selClip.id)} disabled={!selClip} title="Tirar silêncios do trecho"><Icon.silence /> Silêncios</button>
           <span className="sep" />
-          <button onClick={act.addText} title="T"><Icon.text /> Texto</button>
+          <button onClick={act.addText} title="Texto simples (T)"><Icon.text /> Texto</button>
+          <AddLayerButton project={project} onAdd={act.addLayer} />
           <button onClick={act.note} title="N"><Icon.note /> Observação</button>
           <span className="sep" />
           <button onClick={undo} title="Ctrl+Z (desfazer)"><Icon.undo /></button>

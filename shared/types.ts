@@ -45,6 +45,8 @@ export interface Source {
   hasAudio: boolean;
   /** silêncios detectados na fonte (preenchido ao importar; usado por "Tirar silêncios") */
   silences?: { start: number; end: number }[];
+  /** imagem (png/jpg/webp/svg) para usar em camadas; sem isso = vídeo */
+  kind?: 'video' | 'image';
 }
 
 export interface Clip {
@@ -84,6 +86,97 @@ export interface TextOverlay {
   background?: string;
 }
 
+/* ---------------- Camadas (estilo Remotion) ---------------- */
+
+/** animações de entrada e saída de uma camada */
+export type LayerAnim = 'none' | 'fade' | 'rise' | 'drop' | 'left' | 'right' | 'pop' | 'spring' | 'blur';
+export type Ease = 'linear' | 'in' | 'out' | 'inOut' | 'gc' | 'spring';
+
+/** valores animáveis de uma camada; x/y em px no quadro final (0,0 = centro) */
+export interface LayerTransform {
+  x: number;
+  y: number;
+  scale: number;
+  opacity: number;
+  rotation: number;
+}
+
+export interface Keyframe extends Partial<LayerTransform> {
+  /** segundos desde o início da camada */
+  t: number;
+  /** curva até o PRÓXIMO keyframe */
+  ease?: Ease;
+}
+
+export interface LayerBase {
+  id: string;
+  name?: string;
+  /** faixa: 0 = mais embaixo; faixas maiores ficam por cima */
+  track: number;
+  /** tempo na timeline */
+  start: number;
+  end: number;
+  transform?: Partial<LayerTransform>;
+  enter?: { anim: LayerAnim; duration: number };
+  exit?: { anim: LayerAnim; duration: number };
+  /** quando há keyframes, eles mandam em x/y/scale/opacity/rotation */
+  keyframes?: Keyframe[];
+  hidden?: boolean;
+}
+
+export interface TextLayer extends LayerBase {
+  kind: 'text';
+  text: string;
+  size: number;
+  weight: number;
+  color: string;
+  background?: string;
+  align: 'left' | 'center' | 'right';
+  font: 'sans' | 'mono';
+  /** largura máxima em px */
+  width?: number;
+  /** anima palavra por palavra (stagger) */
+  byWord?: boolean;
+}
+
+export interface ImageLayer extends LayerBase {
+  kind: 'image';
+  sourceId: string;
+  /** largura em px no quadro final */
+  width: number;
+  radius?: number;
+}
+
+export interface ComponentLayer extends LayerBase {
+  kind: 'component';
+  /** nome do componente do GC Motion, ex.: "FraseDestaque" */
+  component: string;
+  props: Record<string, string | number | boolean>;
+}
+
+export type Layer = TextLayer | ImageLayer | ComponentLayer;
+
+export const LAYER_ANIMS: { value: LayerAnim; label: string }[] = [
+  { value: 'none', label: 'Nenhuma (corte)' },
+  { value: 'fade', label: 'Aparecer' },
+  { value: 'rise', label: 'Subir' },
+  { value: 'drop', label: 'Descer' },
+  { value: 'left', label: 'Da esquerda' },
+  { value: 'right', label: 'Da direita' },
+  { value: 'pop', label: 'Crescer' },
+  { value: 'spring', label: 'Mola (spring)' },
+  { value: 'blur', label: 'Desfoque' },
+];
+
+export const EASES: { value: Ease; label: string }[] = [
+  { value: 'gc', label: 'GC (suave)' },
+  { value: 'linear', label: 'Linear' },
+  { value: 'in', label: 'Acelera' },
+  { value: 'out', label: 'Desacelera' },
+  { value: 'inOut', label: 'Acelera e desacelera' },
+  { value: 'spring', label: 'Mola' },
+];
+
 export interface Note {
   id: string;
   /** tempo na timeline onde a observação foi feita */
@@ -110,6 +203,8 @@ export interface Project {
   sources: Source[];
   clips: Clip[];
   texts: TextOverlay[];
+  /** camadas animadas por cima do vídeo (texto, imagem, componentes do GC Motion), como as Sequences do Remotion */
+  layers?: Layer[];
   notes: Note[];
   updatedAt?: string;
 }

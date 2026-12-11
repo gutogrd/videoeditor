@@ -31,6 +31,8 @@ Quando a pessoa disser "abre a edição X", "aplica as observações" ou algo pa
 6. Sugestões próprias viram notas com `author: "claude"`, `status: "open"`. Não aplique mudanças
    grandes que não foram pedidas: sugira.
 7. `npm run -s cli -- render <slug>` quando pedirem o vídeo final (ou a pessoa clica em Exportar).
+   Opções: `--format mp4|gif|png`, `--crf 15|20|28` (alta/padrão/leve), `--from s --to s` (só um trecho).
+   Para ver o quadro final com as camadas: `frame <slug> <s> --camadas`.
 
 ## Regras do formato
 
@@ -85,6 +87,27 @@ Fluxo: `db_get projects/<slug>` → gravar o `content` em `projects/<slug>/proje
 editar/renderizar com a CLI → `db_write` (set, com `ifVersion`) do novo `content`. Para mídia ou
 render novos: montar a pasta da página (dist-artifact + projects/<slug>/media|renders) e publicar
 com `publish_files` em modo patch, só os arquivos novos.
+
+## Camadas e componentes (estilo Remotion)
+
+`layers[]` fica por cima do vídeo e dos `texts`. Tudo é função do tempo, então a prévia e o MP4 batem.
+
+- Campos comuns: `id` (`l…`), `name`, `track` (0 = embaixo; maior fica por cima), `start`/`end` (tempo da
+  timeline), `transform` {x, y (px a partir do centro), scale, opacity 0–1, rotation (graus)}, `enter`/`exit`
+  {anim, duration}, `keyframes`, `hidden`.
+- `kind: "component"` + `component` + `props`: componentes do GC Motion. Liste nomes e campos com
+  `npm run -s cli -- components`. `*palavra*` marca o destaque em teal. Use frases curtas (até 3 palavras no
+  destaque) e nada de promessa de prazo, resultado ou pagamento.
+- `kind: "text"`: `text`, `size`, `weight`, `color`, `background?`, `align`, `font` (`sans`|`mono`), `width?`,
+  `byWord` (entra palavra por palavra).
+- `kind: "image"`: `sourceId` de uma fonte com `kind: "image"` (png/jpg/webp/svg importados), `width`, `radius?`.
+- Animações de entrada/saída: `none`, `fade`, `rise`, `drop`, `left`, `right`, `pop`, `spring`, `blur`
+  (ver `LAYER_ANIMS` em `shared/types.ts`).
+- `keyframes`: `[{ t (s desde o início da camada), x, y, scale, opacity, rotation, ease }]`; com keyframes,
+  eles mandam no transform. `ease`: `linear`, `in`, `out`, `inOut`, `gc` (curva do GC Motion), `spring`.
+- Render: as camadas são desenhadas quadro a quadro num Chromium sem janela (Playwright) e sobrepostas
+  pelo FFmpeg. Localmente precisa de `npm i -D playwright && npx playwright install chromium`.
+- Fila: Exportar adiciona pedidos a uma fila (um render por vez); a API é `/api/queue`.
 
 ## Animações (B-roll ilustrativo)
 

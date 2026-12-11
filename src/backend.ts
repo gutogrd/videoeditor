@@ -3,9 +3,9 @@
 //  - artifact: página publicada no Claude; projeto no banco da página (o Claude lê e escreve
 //              pelas ferramentas dele), mídia publicada junto com a página, render pedido no chat
 import type { Project, Source } from '../shared/types';
-import { api, fileUrl, type ProjectSummary, type RenderJob } from './api';
+import { api, fileUrl, type ProjectSummary, type RenderJob, type RenderOpts } from './api';
 
-export type { ProjectSummary, RenderJob };
+export type { ProjectSummary, RenderJob, RenderOpts };
 export interface RenderFile {
   file: string;
   url: string;
@@ -26,8 +26,11 @@ export interface Backend {
   canUpload: boolean;
   upload(slug: string, file: File, onProgress: (x: number) => void): Promise<{ source: Source; project: Project }>;
   canRender: boolean;
-  render(slug: string): Promise<RenderJob>;
-  renderStatus(slug: string): Promise<RenderJob>;
+  /** coloca um render na fila */
+  render(slug: string, opts?: RenderOpts): Promise<RenderJob>;
+  queue(slug?: string): Promise<RenderJob[]>;
+  cancel(id: string): Promise<unknown>;
+  clearQueue(): Promise<unknown>;
 }
 
 /* ---------------- local ---------------- */
@@ -54,7 +57,9 @@ const local: Backend = {
   upload: api.upload,
   canRender: true,
   render: api.render,
-  renderStatus: api.renderStatus,
+  queue: api.queue,
+  cancel: api.cancel,
+  clearQueue: api.clearQueue,
 };
 
 /* ---------------- artifact ---------------- */
@@ -165,9 +170,11 @@ const artifact: Backend = {
   async render() {
     return { state: 'idle', progress: 0 };
   },
-  async renderStatus() {
-    return { state: 'idle', progress: 0 };
+  async queue() {
+    return [];
   },
+  async cancel() {},
+  async clearQueue() {},
 };
 
 export const backend: Backend = import.meta.env.MODE === 'artifact' ? artifact : local;

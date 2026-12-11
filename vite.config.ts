@@ -15,6 +15,6 @@ export default defineConfig(({ mode }) => ({
   server: {
     host: true,
     port: 5173,
-    watch: { ignored: ['**/projects/*/media/**', '**/projects/*/renders/**', '**/projects/*/.tmp/**'] },
+    watch: { ignored: ['**/.cache/**', '**/projects/*/media/**', '**/projects/*/renders/**', '**/projects/*/.tmp/**'] },
   },
 }));

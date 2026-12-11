@@ -14,11 +14,24 @@ export interface ProjectSummary {
   openNotes: number;
 }
 
+/** opções de saída da fila de render */
+export interface RenderOpts {
+  format?: 'mp4' | 'gif' | 'png';
+  crf?: number;
+  from?: number;
+  to?: number;
+}
+
 export interface RenderJob {
-  state: 'idle' | 'running' | 'done' | 'error';
+  id?: string;
+  slug?: string;
+  name?: string;
+  options?: RenderOpts;
+  state: 'idle' | 'queued' | 'running' | 'done' | 'error' | 'canceled';
   progress: number;
   output?: string;
   error?: string;
+  createdAt?: string;
 }
 
 export const api = {
@@ -32,8 +45,10 @@ export const api = {
     fetch(`/api/projects/${slug}/silences`, { method: 'POST', body: JSON.stringify(body) }).then((r) =>
       j<{ silences: { start: number; end: number }[] }>(r),
     ),
-  render: (slug: string) => fetch(`/api/projects/${slug}/render`, { method: 'POST' }).then((r) => j<RenderJob>(r)),
-  renderStatus: (slug: string) => fetch(`/api/projects/${slug}/render`).then((r) => j<RenderJob>(r)),
+  render: (slug: string, opts: RenderOpts = {}) => fetch(`/api/projects/${slug}/render`, { method: 'POST', body: JSON.stringify(opts) }).then((r) => j<RenderJob>(r)),
+  queue: (slug?: string) => fetch(`/api/queue${slug ? `?slug=${encodeURIComponent(slug)}` : ''}`).then((r) => j<RenderJob[]>(r)),
+  cancel: (id: string) => fetch(`/api/queue/${id}`, { method: 'DELETE' }).then((r) => j<RenderJob | null>(r)),
+  clearQueue: () => fetch('/api/queue', { method: 'DELETE' }).then((r) => j<RenderJob[]>(r)),
   renders: (slug: string) => fetch(`/api/projects/${slug}/renders`).then((r) => j<{ file: string; mtime: string }[]>(r)),
   upload: (slug: string, file: File, onProgress: (x: number) => void) =>
     new Promise<{ source: Source; project: Project }>((resolve, reject) => {
