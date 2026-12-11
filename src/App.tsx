@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import logo from './assets/logo-gc.png';
 import { backend, type ProjectSummary } from './backend';
 import { Editor } from './Editor';
 
@@ -31,7 +32,7 @@ function Home() {
   };
   return (
     <div className="home">
-      <h1>Editor de anúncios</h1>
+      <div className="brand brand-lg"><img src={logo} alt="GC" /><h1>IA Moviemate</h1></div>
       <p className="muted">Você marca cortes, nomes, transições e observações; o Claude lê o mesmo projeto e aplica.</p>
       {backend.mode === 'local' && (<div className="new-project">
         <input autoFocus placeholder="Nome do anúncio (ex.: Réveillon - Clinprime - Gancho A)" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && create()} />

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import logo from './assets/logo-gc.png';
 import { TRANSITIONS, uid, type Project, type TransitionType } from '../shared/types';
 import { fmtTime, layout, totalDuration } from '../shared/timeline';
 import * as ops from '../shared/ops';
@@ -192,6 +193,7 @@ export function Editor({ slug, onExit }: { slug: string; onExit: () => void }) {
   return (
     <div className="editor">
       <header className="topbar">
+        <span className="brand" title="IA Moviemate"><img src={logo} alt="GC" /><b>IA Moviemate</b></span>
         <button className="ghost" onClick={async () => { await flush(); onExit(); }}>← Projetos</button>
         <strong className="title">{project.name}</strong>
         <span className={`save ${saveState}`}>

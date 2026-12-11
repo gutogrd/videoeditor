@@ -199,3 +199,11 @@ p.error { color: #fca5a5; }
   .project-list li { grid-template-columns: 1fr auto; }
   .project-list li code, .project-list li > span.muted:last-child { display: none; }
 }
+
+.brand { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.brand img { height: 22px; width: auto; display: block; }
+.brand b { font-size: 13px; letter-spacing: .2px; }
+.brand-lg { gap: 12px; margin-bottom: 6px; }
+.brand-lg img { height: 40px; }
+.brand-lg h1 { margin: 0 !important; }
+@media (max-width: 700px) { .topbar .brand b { display: none; } }

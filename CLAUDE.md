@@ -1,4 +1,4 @@
-# Editor de anúncios: guia para o Claude
+# IA Moviemate: guia para o Claude
 
 Editor de vídeo local para **anúncios verticais (9:16)**. A pessoa edita e orienta pela interface
 (cortes, nomes de trechos, transições, textos e **observações**), e o Claude lê e altera o mesmo
@@ -72,7 +72,7 @@ Quando a pessoa disser "abre a edição X", "aplica as observações" ou algo pa
 A mesma interface também roda como página do Claude (artifact), para usar na lateral sem rodar
 nada localmente. `npm run build:artifact` gera `dist-artifact/`.
 
-- Artifact atual: slug `aef134c0-c20f-451b-ba4a-6a03345900e1` (Editor de anúncios).
+- Artifact atual: slug `aef134c0-c20f-451b-ba4a-6a03345900e1` (IA Moviemate). Logo: `src/assets/logo-gc.png` (símbolo GC branco, do Drive).
 - Projeto no banco da página: documento `projects/<slug>` = `{ name, updatedAt, content }`, onde
   `content` é o `project.json` inteiro como string. Renders: `renders/<slug>` = `{ items: [{ file, createdAt }] }`.
 - Mídia e renders são arquivos da própria página, no mesmo caminho do modo local:

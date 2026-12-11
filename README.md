@@ -1,4 +1,4 @@
-# Editor de anúncios
+# IA Moviemate
 
 Editor de vídeo local para anúncios verticais, feito para editar **junto com o Claude**:
 você marca cortes, nomeia trechos, escolhe transições e deixa observações na timeline; o Claude lê
