@@ -1,0 +1,13 @@
+{
+  "name": "gc",
+  "owner": { "name": "Estratégia GC" },
+  "metadata": { "description": "Plugins da Estratégia GC" },
+  "plugins": [
+    {
+      "name": "moviemate",
+      "source": "./plugin/moviemate",
+      "description": "Edição de anúncios verticais no IA Moviemate: abre o editor e faz as edições nele.",
+      "version": "1.0.0"
+    }
+  ]
+}

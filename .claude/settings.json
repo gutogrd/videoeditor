@@ -1,0 +1,6 @@
+{
+  "extraKnownMarketplaces": {
+    "gc": { "source": { "source": "github", "repo": "gutogrd/videoeditor" } }
+  },
+  "enabledPlugins": { "moviemate@gc": true }
+}

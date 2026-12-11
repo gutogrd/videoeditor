@@ -60,3 +60,15 @@ Rode na sua máquina, na mesma pasta em que o Claude Code trabalha (Claude Code 
 app desktop). Assim a interface em `localhost:5173` e o Claude enxergam os mesmos arquivos.
 Numa sessão do Claude Code na nuvem, o editor roda no container e o Claude consegue usá-lo e
 renderizar, mas você não tem como abrir a interface de lá.
+
+## Plugin para o Claude
+
+`plugin/moviemate` ensina o Claude a abrir o IA Moviemate e fazer as edições nele (em vez de editar
+vídeo por fora). Em qualquer projeto do Claude Code:
+
+```
+/plugin marketplace add gutogrd/videoeditor
+/plugin install moviemate@gc
+```
+
+Neste repositório ele já vem ligado (`.claude/settings.json`). Comando: `/moviemate [pedido]`.
