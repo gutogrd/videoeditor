@@ -1,5 +1,5 @@
-import { useMemo, useRef } from 'react';
-import { TRANSITIONS, type Project } from '../shared/types';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { TRANSITIONS, type Project, type TransitionType } from '../shared/types';
 import { Icon, TransitionIcon } from './icons';
 import { clipLength, fmtTime, layout, round, totalDuration } from '../shared/timeline';
 
@@ -15,13 +15,38 @@ interface Props {
   onRename: (clipId: string) => void;
   onCheckpoint: () => void;
   onLiveChange: (fn: (p: Project) => Project) => void;
+  onSetTransition: (clipId: string, type: TransitionType) => void;
 }
 
 // cores de módulo do GC Hub (tag-*), com o teal da marca primeiro
 const COLORS = ['#0f766e', '#3b6fd1', '#8355c7', '#4c9a6a', '#c98a2e', '#c14c79', '#0e7490', '#475569'];
 
-export function Timeline({ project, time, pps, selection, onSeek, onSelect, onRename, onCheckpoint, onLiveChange }: Props) {
+export function Timeline({ project, time, pps, selection, onSeek, onSelect, onRename, onCheckpoint, onLiveChange, onSetTransition }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
+  // menu de transição aberto numa junção: posição na tela (fixa, para não ser cortado pela timeline)
+  const [menu, setMenu] = useState<{ clipId: string; left: number; bottom: number } | null>(null);
+  useEffect(() => {
+    if (!menu) return;
+    const close = (e: Event) => {
+      if (e instanceof KeyboardEvent && e.key !== 'Escape') return;
+      if (e.target instanceof Element && e.target.closest('.tr-menu, .tr-add, .tr-zone')) return;
+      setMenu(null);
+    };
+    window.addEventListener('pointerdown', close);
+    window.addEventListener('keydown', close);
+    window.addEventListener('resize', close);
+    return () => {
+      window.removeEventListener('pointerdown', close);
+      window.removeEventListener('keydown', close);
+      window.removeEventListener('resize', close);
+    };
+  }, [menu]);
+  const openMenu = (e: React.PointerEvent, clipId: string) => {
+    e.stopPropagation();
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const left = Math.max(8, Math.min(window.innerWidth - 228, r.left + r.width / 2 - 110));
+    setMenu((m) => (m?.clipId === clipId ? null : { clipId, left, bottom: window.innerHeight - r.top + 8 }));
+  };
   const placed = useMemo(() => layout(project), [project]);
   const total = totalDuration(project);
   const width = Math.max(total + 5, 20) * pps;
@@ -158,6 +183,21 @@ export function Timeline({ project, time, pps, selection, onSeek, onSelect, onRe
             );
           })}
           {placed.map((pc) => {
+            if (pc.index === 0 || pc.transitionIn > 0) return null;
+            const c = pc.clip;
+            return (
+              <div
+                key={`cut-${c.id}`}
+                className={`tr-add ${menu?.clipId === c.id ? 'open' : ''}`}
+                style={{ left: 12 + pc.start * pps }}
+                onPointerDown={(e) => openMenu(e, c.id)}
+                title="Corte seco. Clique para adicionar uma transição"
+              >
+                <span className="tr-add-btn"><Icon.plus size={12} /></span>
+              </div>
+            );
+          })}
+          {placed.map((pc) => {
             if (pc.transitionIn <= 0) return null;
             const c = pc.clip;
             const info = TRANSITIONS.find((t) => t.type === c.transition?.type);
@@ -168,11 +208,11 @@ export function Timeline({ project, time, pps, selection, onSeek, onSelect, onRe
                 className={`tr-zone ${sel('clip', c.id) ? 'selected' : ''}`}
                 style={{ left: 12 + pc.start * pps, width: Math.max(2, pc.transitionIn * pps) }}
                 onPointerDown={(e) => {
-                  e.stopPropagation();
                   onSelect({ kind: 'clip', id: c.id });
                   onSeek(pc.start);
+                  openMenu(e, c.id);
                 }}
-                title={`Transição: ${label}\n(clique para editar no trecho que entra)`}
+                title={`Transição: ${label}\n(clique para trocar ou remover)`}
               >
                 <span className="tr-icon">{c.transition && <TransitionIcon type={c.transition.type} size={14} />}</span>
                 <span className="tr-label">{label}</span>
@@ -217,6 +257,28 @@ export function Timeline({ project, time, pps, selection, onSeek, onSelect, onRe
             </div>
           ))}
         </div>
+
+        {menu && (() => {
+          const clip = project.clips.find((x) => x.id === menu.clipId);
+          if (!clip) return null;
+          const cur = clip.transition?.type ?? 'cut';
+          return (
+            <div className="tr-menu" style={{ left: menu.left, bottom: menu.bottom }} onPointerDown={(e) => e.stopPropagation()}>
+              <div className="tr-menu-head">Transição na entrada de <b>{clip.name || 'trecho'}</b></div>
+              {TRANSITIONS.map((t) => (
+                <button
+                  key={t.type}
+                  className={t.type === cur ? 'on' : ''}
+                  onClick={() => { onSetTransition(clip.id, t.type); setMenu(null); }}
+                >
+                  <TransitionIcon type={t.type} size={18} />
+                  <span>{t.type === 'cut' ? 'Sem transição (corte seco)' : t.label}</span>
+                  {t.type === cur && <Icon.check size={14} />}
+                </button>
+              ))}
+            </div>
+          );
+        })()}
 
         <div className="playhead" style={{ left: 12 + time * pps }} />
       </div>

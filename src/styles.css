@@ -200,6 +200,26 @@ section.actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .tr-zone:hover .tr-icon, .tr-zone.selected .tr-icon { background: var(--accent-strong); color: var(--bg); }
 .tr-zone:hover .tr-icon .acc, .tr-zone.selected .tr-icon .acc { stroke: var(--bg); }
 .tr-zone:hover .tr-icon .accf, .tr-zone.selected .tr-icon .accf { fill: var(--bg); stroke: var(--bg); }
+/* junção sem transição: linha fina + botão "+" que abre o menu de transições */
+.tr-add { position: absolute; top: -5px; bottom: -5px; width: 18px; margin-left: -9px; z-index: 3; cursor: pointer; display: flex; justify-content: center; }
+.tr-add::before { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; margin-left: -1px; background: var(--bg); border-radius: 1px; }
+.tr-add-btn {
+  position: relative; align-self: center; width: 18px; height: 18px; border-radius: 999px; display: flex; align-items: center; justify-content: center;
+  background: var(--bg); border: 1.5px solid rgba(94,234,212,.55); color: var(--text); transition: transform .2s var(--ease), background .2s var(--ease);
+}
+.tr-add:hover .tr-add-btn, .tr-add.open .tr-add-btn { transform: scale(1.25); background: var(--accent-strong); border-color: var(--accent-strong); }
+.tr-add:hover .tr-add-btn .acc, .tr-add.open .tr-add-btn .acc { stroke: var(--bg); }
+.tr-add:hover::before, .tr-add.open::before { background: var(--accent-strong); }
+.tr-menu {
+  position: fixed; z-index: 50; width: 220px; padding: 6px; background: var(--panel-2); border: 1px solid rgba(94,234,212,.35);
+  border-radius: var(--radius-md); box-shadow: 0 24px 64px rgba(0,0,0,.55), 0 0 32px var(--accent-glow); cursor: default;
+}
+.tr-menu-head { font-size: 11px; color: var(--muted); padding: 4px 8px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tr-menu-head b { color: var(--text); }
+.tr-menu button { width: 100%; justify-content: flex-start; gap: 10px; background: transparent; border-color: transparent; padding: 6px 8px; }
+.tr-menu button span { flex: 1; text-align: left; }
+.tr-menu button:hover { background: var(--accent-soft); border-color: transparent; }
+.tr-menu button.on { color: var(--accent-strong); font-weight: 600; }
 .handle { position: absolute; top: 0; bottom: 0; width: 8px; cursor: ew-resize; z-index: 2; }
 .handle.left { left: 0; }
 .handle.right { right: 0; }

@@ -262,6 +262,7 @@ export function Editor({ slug, onExit }: { slug: string; onExit: () => void }) {
           onSelect={(s) => { setSelection(s); if (s && s.kind !== 'note') setTab((t) => (t === 'export' ? 'props' : t)); }}
           onRename={act.rename}
           onCheckpoint={checkpoint}
+          onSetTransition={(id, type) => update((p) => ops.updateClip(p, id, { transition: type === 'cut' ? undefined : { type, duration: p.clips.find((c) => c.id === id)?.transition?.duration ?? 0.4 } }))}
           onLiveChange={act.live}
         />
       </section>
