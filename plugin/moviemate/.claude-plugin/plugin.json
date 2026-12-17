@@ -1,6 +1,6 @@
 {
   "name": "moviemate",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Faz o Claude abrir o IA Moviemate e editar os vídeos nele (cortes, transições, textos, camadas GC Motion, observações e render), em vez de editar por fora.",
   "author": { "name": "Estratégia GC" },
   "repository": "https://github.com/gutogrd/videoeditor",

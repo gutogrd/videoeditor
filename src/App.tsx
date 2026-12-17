@@ -2,21 +2,44 @@ import { useEffect, useState } from 'react';
 import logo from './assets/logo-gc.png';
 import { backend, type ProjectSummary } from './backend';
 import { Editor } from './Editor';
+import { auth, type AuthState } from './api';
+import { Login } from './Login';
 
 const slugFromHash = () => decodeURIComponent(location.hash.replace(/^#(\/p\/)?/, ''));
 
 export function App() {
   const [slug, setSlug] = useState(slugFromHash());
+  // login só existe no servidor da VPS; na página do Claude e no `npm run dev` não há
+  const [session, setSession] = useState<AuthState | null | 'checking'>(backend.mode === 'local' ? 'checking' : { auth: false, email: null });
+  const [expired, setExpired] = useState(false);
   useEffect(() => {
     const h = () => setSlug(slugFromHash());
     window.addEventListener('hashchange', h);
     return () => window.removeEventListener('hashchange', h);
   }, []);
-  if (slug) return <Editor key={slug} slug={slug} onExit={() => (location.hash = '')} />;
-  return <Home />;
+  useEffect(() => {
+    if (backend.mode !== 'local') return;
+    auth.me().then(setSession).catch(() => setSession({ auth: false, email: null }));
+    const ask = () => setExpired(true);
+    window.addEventListener('moviemate:login', ask);
+    return () => window.removeEventListener('moviemate:login', ask);
+  }, []);
+  if (session === 'checking') return null;
+  if (session === null) return <Login onDone={(s) => { setSession(s); setExpired(false); }} />;
+  const logout = async () => {
+    await auth.logout();
+    setSession(null);
+  };
+  return (
+    <>
+      {slug ? <Editor key={slug} slug={slug} onExit={() => (location.hash = '')} /> : <Home email={session.email} onLogout={session.auth ? logout : undefined} />}
+      {/* sessão venceu no meio da edição: login por cima, sem desmontar o editor */}
+      {expired && <Login overlay onDone={(s) => { setSession(s); setExpired(false); }} />}
+    </>
+  );
 }
 
-function Home() {
+function Home({ email, onLogout }: { email: string | null; onLogout?: () => void }) {
   const [list, setList] = useState<ProjectSummary[] | null>(null);
   const [name, setName] = useState('');
   const [err, setErr] = useState('');
@@ -33,6 +56,7 @@ function Home() {
   return (
     <div className="home">
       <div className="brand brand-lg"><img src={logo} alt="GC" /><h1>IA Moviemate</h1></div>
+      {onLogout && <div className="session muted">{email} · <button className="ghost" onClick={onLogout}>Sair</button></div>}
       <p className="muted">Você marca cortes, nomes, transições e observações; o Claude lê o mesmo projeto e aplica.</p>
       {backend.mode === 'local' && (<div className="new-project">
         <input autoFocus placeholder="Nome do anúncio (ex.: Réveillon - Clinprime - Gancho A)" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && create()} />

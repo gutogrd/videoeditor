@@ -44,11 +44,23 @@ const local: Backend = {
     await api.save(slug, p);
   },
   subscribe(slug, cb) {
-    const hot = import.meta.hot;
-    if (!hot) return () => {};
     const h = (data: { slug: string; content: string }) => data.slug === slug && cb(data.content);
-    hot.on('project:changed', h);
-    return () => hot.off?.('project:changed', h);
+    const hot = import.meta.hot;
+    if (hot) {
+      // `npm run dev`: o próprio Vite avisa
+      hot.on('project:changed', h);
+      return () => hot.off?.('project:changed', h);
+    }
+    // servidor de produção (VPS): Server-Sent Events; o navegador reconecta sozinho
+    const es = new EventSource('/api/events');
+    es.onmessage = (e) => {
+      try {
+        h(JSON.parse(e.data));
+      } catch {
+        /* aviso incompleto */
+      }
+    };
+    return () => es.close();
   },
   mediaUrl: fileUrl,
   silences: async (slug, _p, sourceId, from, to) => (await api.silences(slug, { sourceId, from, to })).silences,

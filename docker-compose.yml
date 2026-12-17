@@ -1,0 +1,19 @@
+# IA Moviemate na VPS. Subir: `docker compose up -d --build`. Atualizar: `git pull && docker compose up -d --build`.
+services:
+  moviemate:
+    build: .
+    container_name: moviemate
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      MOVIEMATE_DATA_DIR: /data
+    volumes:
+      # projetos, vídeos brutos e renders (persistem entre atualizações)
+      - moviemate-data:/data
+    ports:
+      # só na própria VPS: o proxy reverso (Nginx, Caddy, Traefik, Easypanel, Coolify…) publica com HTTPS
+      - "127.0.0.1:${MOVIEMATE_PORT:-3000}:3000"
+    shm_size: "1gb" # Chromium do render das camadas
+
+volumes:
+  moviemate-data:

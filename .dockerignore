@@ -1,0 +1,11 @@
+node_modules
+dist
+dist-artifact
+.cache
+.git
+projects
+*.mp4
+*.mov
+.env
+.env.*
+!.env.example

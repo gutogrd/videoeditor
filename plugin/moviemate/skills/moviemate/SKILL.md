@@ -23,12 +23,37 @@ Não monte o vídeo com comandos FFmpeg avulsos, não crie arquivos de edição 
 
 | Situação | Modo |
 | --- | --- |
+| Existe `MOVIEMATE_URL` (ou a pessoa fala do Moviemate da VPS / passa o endereço) | **VPS**: API com token |
 | Há shell e o repositório (ou dá para cloná-lo) | **Local**: CLI + `project.json` |
 | Conversa no claude.ai sem shell, ou a pessoa usa o Moviemate na lateral | **Página**: banco do artifact |
 | Os dois (sessão com shell e a pessoa olhando a lateral) | Edite local e grave no banco da página no fim |
 
 Se não souber qual edição é, liste os projetos (`cli list` ou `db_list` na coleção `projects`) e
 pergunte só se houver mais de um candidato plausível.
+
+### Modo VPS (app da GC na VPS)
+
+O Moviemate instalado na VPS é o principal: a pessoa edita pelo navegador de qualquer lugar e o
+Claude edita o mesmo projeto pela API. Endereço em `MOVIEMATE_URL` (ex.: https://moviemate.seudominio.com.br)
+e token em `MOVIEMATE_TOKEN` (enviado como `Authorization: Bearer`). Se faltar algum dos dois, peça
+à pessoa (o token fica em `MOVIEMATE_API_TOKENS` no `.env` da VPS; nunca o repita no chat).
+
+```bash
+H="Authorization: Bearer $MOVIEMATE_TOKEN"
+curl -s -H "$H" "$MOVIEMATE_URL/api/projects"                          # lista
+curl -s -H "$H" "$MOVIEMATE_URL/api/projects/<slug>/summary"           # SEMPRE antes de editar
+curl -s -H "$H" "$MOVIEMATE_URL/api/projects/<slug>" -o project.json   # baixa o JSON
+# ... edite project.json ...
+curl -s -H "$H" -X PUT --data-binary @project.json "$MOVIEMATE_URL/api/projects/<slug>"
+curl -s -H "$H" "$MOVIEMATE_URL/api/projects/<slug>/frame?t=3.5&camadas" -o quadro.png   # ver um ponto
+curl -s -H "$H" -X POST -d '{"format":"mp4"}' "$MOVIEMATE_URL/api/projects/<slug>/render" # renderizar
+curl -s -H "$H" "$MOVIEMATE_URL/api/queue"                              # acompanhar
+```
+
+Upload: `POST /api/projects/<slug>/upload?name=arquivo.mp4` com o arquivo no corpo
+(`--data-binary @arquivo.mp4`). Novo projeto: `POST /api/projects` com `{"name": "..."}`.
+Renders: `GET /api/projects/<slug>/renders` e `GET /files/<slug>/<arquivo>`. Quem estiver com o
+editor aberto vê a mudança na hora. Mande a pessoa abrir `MOVIEMATE_URL/#<slug>`.
 
 ### Modo local
 

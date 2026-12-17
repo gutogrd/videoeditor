@@ -1,6 +1,10 @@
 import type { Project, Source } from '../shared/types';
 
+/** a sessão venceu ou não existe (servidor da VPS): a interface mostra o login por cima */
+export const askLogin = () => window.dispatchEvent(new Event('moviemate:login'));
+
 async function j<T>(r: Response): Promise<T> {
+  if (r.status === 401) askLogin();
   const body = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(body.error ?? `HTTP ${r.status}`);
   return body as T;
@@ -34,6 +38,29 @@ export interface RenderJob {
   createdAt?: string;
 }
 
+export interface AuthState {
+  /** false = servidor sem login (modo local) */
+  auth: boolean;
+  email: string | null;
+}
+
+export const auth = {
+  /** null = precisa de login */
+  me: async (): Promise<AuthState | null> => {
+    const r = await fetch('/api/auth/me', { cache: 'no-store' });
+    if (r.status === 401) return null;
+    if (!r.ok) return { auth: false, email: null }; // `npm run dev`: sem rota de login
+    return r.json();
+  },
+  login: async (email: string, password: string): Promise<AuthState> => {
+    const r = await fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(body.error ?? `HTTP ${r.status}`);
+    return body;
+  },
+  logout: () => fetch('/api/auth/logout', { method: 'POST' }),
+};
+
 export const api = {
   list: () => fetch('/api/projects').then((r) => j<ProjectSummary[]>(r)),
   create: (name: string) =>
@@ -56,6 +83,7 @@ export const api = {
       xhr.open('POST', `/api/projects/${slug}/upload?name=${encodeURIComponent(file.name)}`);
       xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
       xhr.onload = () => {
+        if (xhr.status === 401) askLogin();
         const body = JSON.parse(xhr.responseText || '{}');
         xhr.status < 300 ? resolve(body) : reject(new Error(body.error ?? `HTTP ${xhr.status}`));
       };

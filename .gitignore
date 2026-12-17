@@ -7,3 +7,4 @@ projects/*/frames/
 *.tmp
 dist-artifact/
 .cache/
+.env

@@ -71,6 +71,14 @@ Quando a pessoa disser "abre a edição X", "aplica as observações" ou algo pa
   O Chromium de teste não decodifica H.264; use vídeos de teste gerados com `ffmpeg -f lavfi`
   e saiba que o preview dos MP4 renderizados não toca nele.
 
+## Na VPS (servidor de produção)
+
+`server/main.ts` (`npm run build && npm start`, ou o `Dockerfile`/`docker-compose.yml`) serve a
+interface compilada, a API (`server/api.ts`, a mesma do `npm run dev`) e o login (`server/auth.ts`,
+Supabase Auth por cookie HttpOnly; integrações com `Authorization: Bearer` de `MOVIEMATE_API_TOKENS`).
+Projetos em `MOVIEMATE_DATA_DIR` (`/data` no container). Avisos ao vivo por SSE em `/api/events`.
+`/api/projects/<slug>/summary` e `/frame?t=` dão ao Claude o mesmo que a CLI. Guia: `DEPLOY.md`.
+
 ## Modo lateral do Claude (página publicada)
 
 A mesma interface também roda como página do Claude (artifact), para usar na lateral sem rodar

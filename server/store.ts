@@ -4,7 +4,8 @@ import { spawn } from 'node:child_process';
 import { emptyProject, uid, type Project, type Source } from '../shared/types';
 
 export const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
-export const PROJECTS_DIR = path.join(ROOT, 'projects');
+/** onde ficam os projetos; na VPS, uma pasta persistente (volume do Docker) */
+export const PROJECTS_DIR = path.resolve(process.env.MOVIEMATE_DATA_DIR || path.join(ROOT, 'projects'));
 
 export function slugify(name: string): string {
   return (

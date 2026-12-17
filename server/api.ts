@@ -16,6 +16,7 @@ import {
   writeProject,
 } from './store';
 import { cancel, clearFinished, enqueue, listJobs } from './queue';
+import { frameFile, summaryText } from './summary';
 
 const MIME: Record<string, string> = {
   '.mp4': 'video/mp4',
@@ -83,6 +84,35 @@ function safeName(name: string): string {
   return base.replace(/[^a-zA-Z0-9._-]+/g, '_') || 'arquivo';
 }
 
+type Next = () => void;
+type ChangeListener = (data: { slug: string; content: string }) => void;
+const listeners = new Set<ChangeListener>();
+
+/** avisa quem estiver ouvindo (interface aberta) que um project.json mudou no disco */
+export function notifyProjectFile(file: string) {
+  if (!file.startsWith(PROJECTS_DIR) || path.basename(file) !== 'project.json') return;
+  const slug = path.basename(path.dirname(file));
+  try {
+    const content = fs.readFileSync(file, 'utf8');
+    JSON.parse(content);
+    for (const l of listeners) l({ slug, content });
+  } catch {
+    /* arquivo no meio de uma escrita; o próximo evento resolve */
+  }
+}
+
+/** observa a pasta de projetos sem o Vite (servidor de produção) */
+export function watchProjects() {
+  fs.mkdirSync(PROJECTS_DIR, { recursive: true });
+  const timers = new Map<string, NodeJS.Timeout>();
+  fs.watch(PROJECTS_DIR, { recursive: true }, (_ev, name) => {
+    if (!name || path.basename(String(name)) !== 'project.json') return;
+    const file = path.join(PROJECTS_DIR, String(name));
+    clearTimeout(timers.get(file));
+    timers.set(file, setTimeout(() => notifyProjectFile(file), 150));
+  });
+}
+
 export function apiPlugin(): Plugin {
   return {
     name: 'videoeditor-api',
@@ -91,128 +121,147 @@ export function apiPlugin(): Plugin {
 
       // Avisa a interface quando project.json muda no disco (ex.: editado pelo Claude).
       server.watcher.add(path.join(PROJECTS_DIR, '*', 'project.json'));
-      const notify = (file: string) => {
-        if (!file.startsWith(PROJECTS_DIR) || path.basename(file) !== 'project.json') return;
-        const slug = path.basename(path.dirname(file));
-        try {
-          const content = fs.readFileSync(file, 'utf8');
-          JSON.parse(content);
-          server.ws.send({ type: 'custom', event: 'project:changed', data: { slug, content } });
-        } catch {
-          /* arquivo no meio de uma escrita; o próximo evento resolve */
-        }
-      };
-      server.watcher.on('change', notify);
-      server.watcher.on('add', notify);
-
-      server.middlewares.use(async (req, res, next) => {
-        const url = new URL(req.url ?? '/', 'http://local');
-        const parts = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
-        try {
-          // /files/<slug>/<caminho dentro do projeto>
-          if (parts[0] === 'files' && parts.length >= 3) {
-            const dir = projectDir(parts[1]);
-            const file = path.resolve(dir, parts.slice(2).join('/'));
-            if (!file.startsWith(dir + path.sep)) return json(res, 403, { error: 'caminho inválido' });
-            return serveFile(req, res, file);
-          }
-          if (parts[0] !== 'api') return next();
-          const method = req.method ?? 'GET';
-
-          // fila de render: GET lista, DELETE /api/queue/<id> cancela um job que ainda não começou, DELETE /api/queue limpa os prontos
-          if (parts[1] === 'queue') {
-            if (method === 'GET') return json(res, 200, listJobs(url.searchParams.get('slug') ?? undefined));
-            if (method === 'DELETE' && parts[2]) return json(res, 200, cancel(parts[2]) ?? null);
-            if (method === 'DELETE') { clearFinished(); return json(res, 200, listJobs()); }
-          }
-
-          if (parts[1] === 'projects' && parts.length === 2) {
-            if (method === 'GET') return json(res, 200, listProjects());
-            if (method === 'POST') {
-              const { name } = JSON.parse((await readBody(req)) || '{}');
-              const slug = createProject(String(name || 'Novo anúncio'));
-              return json(res, 201, { slug });
-            }
-          }
-
-          if (parts[1] === 'projects' && parts[2]) {
-            const slug = parts[2];
-            const sub = parts[3];
-            if (!fs.existsSync(projectFile(slug))) return json(res, 404, { error: 'projeto não encontrado' });
-
-            if (!sub && method === 'GET') {
-              res.setHeader('Content-Type', 'application/json; charset=utf-8');
-              return res.end(fs.readFileSync(projectFile(slug), 'utf8'));
-            }
-            if (!sub && method === 'PUT') {
-              const p = JSON.parse(await readBody(req)) as Project;
-              if (p.version !== 1 || !Array.isArray(p.clips)) return json(res, 400, { error: 'projeto inválido' });
-              const text = writeProject(slug, p);
-              return json(res, 200, { ok: true, content: text });
-            }
-
-            // upload: corpo bruto do arquivo, nome em ?name=
-            if (sub === 'upload' && method === 'POST') {
-              const name = safeName(url.searchParams.get('name') ?? 'video.mp4');
-              const mediaDir = path.join(projectDir(slug), 'media');
-              fs.mkdirSync(mediaDir, { recursive: true });
-              let target = name;
-              let i = 2;
-              while (fs.existsSync(path.join(mediaDir, target))) {
-                const p = path.parse(name);
-                target = `${p.name}-${i++}${p.ext}`;
-              }
-              await new Promise<void>((resolve, reject) => {
-                const ws = fs.createWriteStream(path.join(mediaDir, target));
-                req.pipe(ws);
-                ws.on('finish', resolve);
-                ws.on('error', reject);
-              });
-              const source = await addSource(slug, target, url.searchParams.get('label') ?? undefined);
-              return json(res, 201, { source, project: readProject(slug) });
-            }
-
-            if (sub === 'silences' && method === 'POST') {
-              const { sourceId, from, to, noise, min } = JSON.parse(await readBody(req));
-              const p = readProject(slug);
-              const src = p.sources.find((s) => s.id === sourceId);
-              if (!src) return json(res, 404, { error: 'fonte não encontrada' });
-              const silences = await detectSilences(path.join(projectDir(slug), src.file), { from, to, noise, min });
-              return json(res, 200, { silences });
-            }
-
-            if (sub === 'render') {
-              // compatível com a versão anterior: GET = último job deste projeto, POST = entra na fila
-              if (method === 'GET') {
-                const j = listJobs(slug)[0];
-                return json(res, 200, j ?? { state: 'idle', progress: 0 });
-              }
-              if (method === 'POST') {
-                const body = await readBody(req);
-                const opts = body ? JSON.parse(body) : {};
-                return json(res, 202, enqueue(slug, opts));
-              }
-            }
-
-            if (sub === 'renders' && method === 'GET') {
-              const dir = path.join(projectDir(slug), 'renders');
-              const files = fs.existsSync(dir)
-                ? fs
-                    .readdirSync(dir)
-                    .filter((f) => /\.(mp4|gif|png)$/i.test(f))
-                    .map((f) => ({ file: `renders/${f}`, mtime: fs.statSync(path.join(dir, f)).mtime.toISOString() }))
-                    .sort((a, b) => b.mtime.localeCompare(a.mtime))
-                : [];
-              return json(res, 200, files);
-            }
-          }
-          return json(res, 404, { error: 'rota não encontrada' });
-        } catch (e: any) {
-          return json(res, 500, { error: String(e?.message ?? e) });
-        }
-      });
+      listeners.add((data) => server.ws.send({ type: 'custom', event: 'project:changed', data }));
+      server.watcher.on('change', notifyProjectFile);
+      server.watcher.on('add', notifyProjectFile);
+      server.middlewares.use(handleApi);
     },
   };
+}
+
+/** rotas /api/* e /files/*; o que não for delas segue para next() */
+export async function handleApi(req: IncomingMessage, res: ServerResponse, next: Next) {
+  const url = new URL(req.url ?? '/', 'http://local');
+  const parts = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
+  try {
+    // /files/<slug>/<caminho dentro do projeto>
+    if (parts[0] === 'files' && parts.length >= 3) {
+      const dir = projectDir(parts[1]);
+      const file = path.resolve(dir, parts.slice(2).join('/'));
+      if (!file.startsWith(dir + path.sep)) return json(res, 403, { error: 'caminho inválido' });
+      return serveFile(req, res, file);
+    }
+    if (parts[0] !== 'api') return next();
+    const method = req.method ?? 'GET';
+
+    // avisos em tempo real (Server-Sent Events): a interface recarrega quando o Claude edita
+    if (parts[1] === 'events' && method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
+      res.write(': ok\n\n');
+      const l: ChangeListener = (data) => res.write(`data: ${JSON.stringify(data)}\n\n`);
+      listeners.add(l);
+      const ping = setInterval(() => res.write(': ping\n\n'), 25000);
+      req.on('close', () => { listeners.delete(l); clearInterval(ping); });
+      return;
+    }
+
+    // fila de render: GET lista, DELETE /api/queue/<id> cancela um job que ainda não começou, DELETE /api/queue limpa os prontos
+    if (parts[1] === 'queue') {
+      if (method === 'GET') return json(res, 200, listJobs(url.searchParams.get('slug') ?? undefined));
+      if (method === 'DELETE' && parts[2]) return json(res, 200, cancel(parts[2]) ?? null);
+      if (method === 'DELETE') { clearFinished(); return json(res, 200, listJobs()); }
+    }
+
+    if (parts[1] === 'projects' && parts.length === 2) {
+      if (method === 'GET') return json(res, 200, listProjects());
+      if (method === 'POST') {
+        const { name } = JSON.parse((await readBody(req)) || '{}');
+        const slug = createProject(String(name || 'Novo anúncio'));
+        return json(res, 201, { slug });
+      }
+    }
+
+    if (parts[1] === 'projects' && parts[2]) {
+      const slug = parts[2];
+      const sub = parts[3];
+      if (!fs.existsSync(projectFile(slug))) return json(res, 404, { error: 'projeto não encontrado' });
+
+      if (!sub && method === 'GET') {
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        return res.end(fs.readFileSync(projectFile(slug), 'utf8'));
+      }
+      if (!sub && method === 'PUT') {
+        const p = JSON.parse(await readBody(req)) as Project;
+        if (p.version !== 1 || !Array.isArray(p.clips)) return json(res, 400, { error: 'projeto inválido' });
+        const text = writeProject(slug, p);
+        return json(res, 200, { ok: true, content: text });
+      }
+
+      // upload: corpo bruto do arquivo, nome em ?name=
+      if (sub === 'upload' && method === 'POST') {
+        const name = safeName(url.searchParams.get('name') ?? 'video.mp4');
+        const mediaDir = path.join(projectDir(slug), 'media');
+        fs.mkdirSync(mediaDir, { recursive: true });
+        let target = name;
+        let i = 2;
+        while (fs.existsSync(path.join(mediaDir, target))) {
+          const p = path.parse(name);
+          target = `${p.name}-${i++}${p.ext}`;
+        }
+        await new Promise<void>((resolve, reject) => {
+          const ws = fs.createWriteStream(path.join(mediaDir, target));
+          req.pipe(ws);
+          ws.on('finish', resolve);
+          ws.on('error', reject);
+        });
+        const source = await addSource(slug, target, url.searchParams.get('label') ?? undefined);
+        return json(res, 201, { source, project: readProject(slug) });
+      }
+
+      // resumo legível (o mesmo da CLI): o Claude lê antes de editar
+      if (sub === 'summary' && method === 'GET') {
+        res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+        return res.end(summaryText(readProject(slug), slug));
+      }
+
+      // quadro de um ponto da timeline: ?t=segundos[&camadas=1][&width=480]
+      if (sub === 'frame' && method === 'GET') {
+        const time = Number(url.searchParams.get('t') ?? 0);
+        const file = await frameFile(readProject(slug), slug, time, {
+          camadas: url.searchParams.has('camadas'),
+          width: url.searchParams.has('width') ? Number(url.searchParams.get('width')) : undefined,
+        });
+        return serveFile(req, res, file);
+      }
+
+      if (sub === 'silences' && method === 'POST') {
+        const { sourceId, from, to, noise, min } = JSON.parse(await readBody(req));
+        const p = readProject(slug);
+        const src = p.sources.find((s) => s.id === sourceId);
+        if (!src) return json(res, 404, { error: 'fonte não encontrada' });
+        const silences = await detectSilences(path.join(projectDir(slug), src.file), { from, to, noise, min });
+        return json(res, 200, { silences });
+      }
+
+      if (sub === 'render') {
+        // compatível com a versão anterior: GET = último job deste projeto, POST = entra na fila
+        if (method === 'GET') {
+          const j = listJobs(slug)[0];
+          return json(res, 200, j ?? { state: 'idle', progress: 0 });
+        }
+        if (method === 'POST') {
+          const body = await readBody(req);
+          const opts = body ? JSON.parse(body) : {};
+          return json(res, 202, enqueue(slug, opts));
+        }
+      }
+
+      if (sub === 'renders' && method === 'GET') {
+        const dir = path.join(projectDir(slug), 'renders');
+        const files = fs.existsSync(dir)
+          ? fs
+              .readdirSync(dir)
+              .filter((f) => /\.(mp4|gif|png)$/i.test(f))
+              .map((f) => ({ file: `renders/${f}`, mtime: fs.statSync(path.join(dir, f)).mtime.toISOString() }))
+              .sort((a, b) => b.mtime.localeCompare(a.mtime))
+          : [];
+        return json(res, 200, files);
+      }
+    }
+    return json(res, 404, { error: 'rota não encontrada' });
+  } catch (e: any) {
+    return json(res, 500, { error: String(e?.message ?? e) });
+  }
 }
 
 export { serialize };

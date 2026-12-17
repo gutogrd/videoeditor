@@ -7,7 +7,7 @@
       "name": "moviemate",
       "source": "./plugin/moviemate",
       "description": "Edição de anúncios verticais no IA Moviemate: abre o editor e faz as edições nele.",
-      "version": "1.0.0"
+      "version": "1.1.0"
     }
   ]
 }

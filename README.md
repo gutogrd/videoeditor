@@ -61,6 +61,11 @@ app desktop). Assim a interface em `localhost:5173` e o Claude enxergam os mesmo
 Numa sessão do Claude Code na nuvem, o editor roda no container e o Claude consegue usá-lo e
 renderizar, mas você não tem como abrir a interface de lá.
 
+## Na VPS (app da GC)
+
+Veja [DEPLOY.md](DEPLOY.md): Docker, login pelo Supabase, HTTPS e o token para o Claude.
+`npm run build && npm start` roda o mesmo servidor fora do Docker.
+
 ## Plugin para o Claude
 
 `plugin/moviemate` ensina o Claude a abrir o IA Moviemate e fazer as edições nele (em vez de editar
