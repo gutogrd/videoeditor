@@ -50,6 +50,12 @@ export function cancel(id: string) {
   return j;
 }
 
+/** cancela os jobs que ainda não começaram deste projeto; um job em andamento termina antes de a pasta sumir (ver deleteProject) */
+export function cancelSlug(slug: string) {
+  for (const j of jobs) if (j.slug === slug && j.state === 'queued') j.state = 'canceled';
+  return jobs.some((j) => j.slug === slug && j.state === 'running');
+}
+
 export function clearFinished() {
   for (let i = jobs.length - 1; i >= 0; i--) if (!['queued', 'running'].includes(jobs[i].state)) jobs.splice(i, 1);
 }

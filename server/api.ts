@@ -12,11 +12,14 @@ import {
   projectDir,
   projectFile,
   readProject,
+  renameProject,
+  deleteProject,
+  BadRequest,
   serialize,
   writeProject,
 } from './store';
-import { cancel, clearFinished, enqueue, listJobs } from './queue';
-import { frameFile, summaryText } from './summary';
+import { cancel, cancelSlug, clearFinished, enqueue, listJobs } from './queue';
+import { frameFile, summaryText, thumbFile } from './summary';
 
 const MIME: Record<string, string> = {
   '.mp4': 'video/mp4',
@@ -180,6 +183,22 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, next:
         res.setHeader('Content-Type', 'application/json; charset=utf-8');
         return res.end(fs.readFileSync(projectFile(slug), 'utf8'));
       }
+      if (!sub && method === 'PATCH') {
+        const { name } = JSON.parse((await readBody(req)) || '{}');
+        if (typeof name !== 'string') return json(res, 400, { error: 'informe o nome' });
+        return json(res, 200, { ok: true, name: renameProject(slug, name) });
+      }
+      if (!sub && method === 'DELETE') {
+        if (cancelSlug(slug)) return json(res, 409, { error: 'há um render em andamento neste projeto; espere terminar' });
+        deleteProject(slug);
+        return json(res, 200, { ok: true });
+      }
+      if (sub === 'thumb' && method === 'GET') {
+        const file = await thumbFile(readProject(slug), slug);
+        if (!file) return json(res, 404, { error: 'projeto sem mídia' });
+        res.setHeader('Cache-Control', 'private, max-age=60');
+        return serveFile(req, res, file);
+      }
       if (!sub && method === 'PUT') {
         const p = JSON.parse(await readBody(req)) as Project;
         if (p.version !== 1 || !Array.isArray(p.clips)) return json(res, 400, { error: 'projeto inválido' });
@@ -260,7 +279,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, next:
     }
     return json(res, 404, { error: 'rota não encontrada' });
   } catch (e: any) {
-    return json(res, 500, { error: String(e?.message ?? e) });
+    return json(res, e instanceof BadRequest ? 400 : 500, { error: String(e?.message ?? e) });
   }
 }
 

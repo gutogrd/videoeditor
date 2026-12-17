@@ -3,7 +3,7 @@
 //  - artifact: página publicada no Claude; projeto no banco da página (o Claude lê e escreve
 //              pelas ferramentas dele), mídia publicada junto com a página, render pedido no chat
 import type { Project, Source } from '../shared/types';
-import { api, fileUrl, type ProjectSummary, type RenderJob, type RenderOpts } from './api';
+import { api, fileUrl, thumbUrl, type ProjectSummary, type RenderJob, type RenderOpts } from './api';
 
 export type { ProjectSummary, RenderJob, RenderOpts };
 export interface RenderFile {
@@ -16,6 +16,10 @@ export interface Backend {
   mode: 'local' | 'artifact';
   list(): Promise<ProjectSummary[]>;
   create(name: string): Promise<string>;
+  /** só no servidor (modo local) */
+  rename?(slug: string, name: string): Promise<void>;
+  remove?(slug: string): Promise<void>;
+  thumb?(slug: string, version?: string): string;
   load(slug: string): Promise<Project>;
   save(slug: string, p: Project): Promise<void>;
   /** chamado quando o projeto muda fora desta tela */
@@ -39,6 +43,13 @@ const local: Backend = {
   mode: 'local',
   list: api.list,
   create: async (name) => (await api.create(name)).slug,
+  rename: async (slug, name) => {
+    await api.rename(slug, name);
+  },
+  remove: async (slug) => {
+    await api.remove(slug);
+  },
+  thumb: thumbUrl,
   load: api.get,
   save: async (slug, p) => {
     await api.save(slug, p);

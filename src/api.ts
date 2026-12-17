@@ -65,6 +65,9 @@ export const api = {
   list: () => fetch('/api/projects').then((r) => j<ProjectSummary[]>(r)),
   create: (name: string) =>
     fetch('/api/projects', { method: 'POST', body: JSON.stringify({ name }) }).then((r) => j<{ slug: string }>(r)),
+  rename: (slug: string, name: string) =>
+    fetch(`/api/projects/${slug}`, { method: 'PATCH', body: JSON.stringify({ name }) }).then((r) => j<{ name: string }>(r)),
+  remove: (slug: string) => fetch(`/api/projects/${slug}`, { method: 'DELETE' }).then((r) => j<{ ok: boolean }>(r)),
   get: (slug: string) => fetch(`/api/projects/${slug}`).then((r) => j<Project>(r)),
   save: (slug: string, p: Project) =>
     fetch(`/api/projects/${slug}`, { method: 'PUT', body: JSON.stringify(p) }).then((r) => j<{ content: string }>(r)),
@@ -91,5 +94,7 @@ export const api = {
       xhr.send(file);
     }),
 };
+
+export const thumbUrl = (slug: string, v?: string) => `/api/projects/${slug}/thumb${v ? `?v=${encodeURIComponent(v)}` : ''}`;
 
 export const fileUrl = (slug: string, rel: string) => `/files/${slug}/${rel.split('/').map(encodeURIComponent).join('/')}`;

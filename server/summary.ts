@@ -72,3 +72,35 @@ export async function frameFile(p: Project, slug: string, time: number, opts: { 
   if (r.code !== 0) throw new Error(r.stderr);
   return out;
 }
+
+/**
+ * Miniatura do projeto (JPEG ~360 px de largura), em cache em <projeto>/.thumb.jpg.
+ * Primeiro trecho da timeline (in + 0,5 s, limitado ao fim do trecho); sem trechos, a primeira fonte.
+ * Devolve null quando não há mídia.
+ */
+export async function thumbFile(p: Project, slug: string): Promise<string | null> {
+  const dir = projectDir(slug);
+  const out = path.join(dir, '.thumb.jpg');
+  const pj = path.join(dir, 'project.json');
+  if (fs.existsSync(out) && fs.statSync(out).mtimeMs >= fs.statSync(pj).mtimeMs) return out;
+  const clip = p.clips[0];
+  const clipSrc = clip && p.sources.find((s) => s.id === clip.sourceId);
+  const src = clipSrc ?? p.sources.find((s) => s.kind !== 'image') ?? p.sources[0];
+  if (!src) return null;
+  const abs = path.resolve(dir, src.file);
+  if (!abs.startsWith(dir + path.sep) || !fs.existsSync(abs)) return null;
+  const args = ['-y', '-v', 'error'];
+  if (src.kind !== 'image') {
+    const t = clip && clipSrc ? Math.min(clip.in + 0.5, Math.max(clip.in, clip.out - 0.05)) : Math.min(0.5, Math.max(0, src.duration - 0.05));
+    args.push('-ss', String(Math.max(0, t)));
+  }
+  const tmp = out + '.tmp.jpg';
+  args.push('-i', abs, '-frames:v', '1', '-vf', 'scale=360:-2', '-q:v', '4', tmp);
+  const r = await run('ffmpeg', args);
+  if (r.code !== 0 || !fs.existsSync(tmp)) {
+    fs.rmSync(tmp, { force: true });
+    return null;
+  }
+  fs.renameSync(tmp, out);
+  return out;
+}

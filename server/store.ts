@@ -20,7 +20,7 @@ export function slugify(name: string): string {
 }
 
 export function projectDir(slug: string): string {
-  if (!/^[a-z0-9][a-z0-9-]*$/.test(slug)) throw new Error(`slug inválido: ${slug}`);
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(slug)) throw new BadRequest(`slug inválido: ${slug}`);
   return path.join(PROJECTS_DIR, slug);
 }
 
@@ -73,6 +73,26 @@ export function createProject(name: string, slug = slugify(name)): string {
   writeProject(s, emptyProject(name));
   return s;
 }
+
+/** renomeia só o nome exibido (o slug e a pasta não mudam) */
+export function renameProject(slug: string, name: string): string {
+  const n = name.trim();
+  if (!n) throw new BadRequest('o nome não pode ficar vazio');
+  if (n.length > 120) throw new BadRequest('o nome pode ter até 120 caracteres');
+  const p = readProject(slug);
+  p.name = n;
+  writeProject(slug, p);
+  return n;
+}
+
+/** apaga a pasta inteira do projeto (vídeos, renders, quadros); o caminho tem de ficar dentro de PROJECTS_DIR */
+export function deleteProject(slug: string): void {
+  const dir = path.resolve(projectDir(slug));
+  if (path.dirname(dir) !== PROJECTS_DIR || dir === PROJECTS_DIR) throw new BadRequest('caminho inválido');
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+
+export class BadRequest extends Error {}
 
 export function run(cmd: string, args: string[]): Promise<{ stdout: string; stderr: string; code: number }> {
   return new Promise((resolve, reject) => {
