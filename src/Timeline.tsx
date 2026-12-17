@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { TRANSITIONS, type Layer, type Project, type TransitionType } from '../shared/types';
+import { TRANSITIONS, type AudioTrack, type Layer, type Project, type TransitionType } from '../shared/types';
 import { componentDef } from './motion/components';
 import { Icon, TransitionIcon } from './icons';
 import { clipLength, fmtTime, layout, round, totalDuration } from '../shared/timeline';
 
-export type Selection = { kind: 'clip' | 'text' | 'note' | 'layer'; id: string } | null;
+export type Selection = { kind: 'clip' | 'text' | 'note' | 'layer' | 'audio'; id: string } | null;
 
 interface Props {
   project: Project;
@@ -140,6 +140,7 @@ export function Timeline({ project, time, pps, selection, onSeek, onSelect, onRe
 
   // arrastar uma camada: move (e troca de faixa na vertical), ou muda início/fim pelas bordas
   const ROW = 30;
+  const AROW = 28;
   const dragLayer = (e: React.PointerEvent, id: string, mode: 'move' | 'start' | 'end') => {
     e.stopPropagation();
     const l = (project.layers ?? []).find((x) => x.id === id)!;
@@ -176,6 +177,47 @@ export function Timeline({ project, time, pps, selection, onSeek, onSelect, onRe
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
   };
+  // faixas de áudio: mover (start), aparar bordas (in/out)
+  const dragAudio = (e: React.PointerEvent, id: string, mode: 'move' | 'in' | 'out') => {
+    e.stopPropagation();
+    const a = (project.audio ?? []).find((x) => x.id === id)!;
+    const src = project.sources.find((s) => s.id === a.sourceId);
+    const max = src?.duration ?? a.out;
+    const x0 = e.clientX, y0 = e.clientY;
+    const orig = { start: a.start, in: a.in, out: a.out, track: a.track ?? 0 };
+    onSelect({ kind: 'audio', id });
+    let moved = false;
+    const move = (ev: PointerEvent) => {
+      const d = (ev.clientX - x0) / pps;
+      if (!moved) {
+        if (Math.abs(ev.clientX - x0) < 3 && Math.abs(ev.clientY - y0) < 6) return;
+        moved = true;
+        onCheckpoint();
+      }
+      onLiveChange((p) => ({
+        ...p,
+        audio: (p.audio ?? []).map((x) => {
+          if (x.id !== id) return x;
+          if (mode === 'move') return { ...x, start: round(Math.max(0, orig.start + d), 2), track: Math.max(0, Math.min(1, orig.track + Math.round((ev.clientY - y0) / AROW))) };
+          if (mode === 'in') {
+            // aparar a borda esquerda: o trecho da fonte encurta e a faixa começa mais tarde
+            const dd = Math.min(Math.max(-orig.in, -orig.start, d), orig.out - orig.in - 0.1);
+            return { ...x, in: round(orig.in + dd), start: round(orig.start + dd, 2) };
+          }
+          return { ...x, out: round(Math.max(Math.min(max, orig.out + d), orig.in + 0.1)) };
+        }),
+      }));
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      if (!moved) onSeek(Math.max(orig.start, Math.min(orig.start + orig.out - orig.in - 0.001, tAt(x0))));
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+  const audio = project.audio ?? [];
+  const audioLabel = (a: AudioTrack) => a.name || project.sources.find((s) => s.id === a.sourceId)?.label || (a.kind === 'music' ? 'música' : 'efeito');
   const layers = project.layers ?? [];
   const nTracks = layers.length ? Math.max(...layers.map((l) => l.track)) + 2 : 1; // sempre uma faixa livre em cima
   const layerLabel = (l: Layer) =>
@@ -302,6 +344,26 @@ export function Timeline({ project, time, pps, selection, onSeek, onSelect, onRe
             </div>
           ))}
         </div>
+
+        {audio.length > 0 && (
+          <div className="track track-audio" style={{ height: 2 * AROW }}>
+            {[0, 1].map((r) => <div key={r} className="layer-row" style={{ top: r * AROW, height: AROW }} />)}
+            {audio.map((a) => (
+              <div
+                key={a.id}
+                className={`block audio audio-${a.kind} ${sel('audio', a.id) ? 'selected' : ''}`}
+                style={{ left: 12 + a.start * pps, width: Math.max(4, (a.out - a.in) * pps), top: (a.track ?? 0) * AROW + 2, height: AROW - 4 }}
+                onPointerDown={(e) => dragAudio(e, a.id, 'move')}
+                title={`${audioLabel(a)} · ${a.kind === 'music' ? 'música' : 'efeito'} · pista ${(a.track ?? 0) + 1}\nvolume ${Math.round(a.volume * 100)}%${a.duck ? ' · duck' : ''}`}
+              >
+                <div className="handle left" onPointerDown={(e) => dragAudio(e, a.id, 'in')} />
+                {a.kind === 'music' ? <Icon.music size={12} /> : <Icon.sfx size={12} />}
+                <span className="clip-name">{audioLabel(a)}</span>
+                <div className="handle right" onPointerDown={(e) => dragAudio(e, a.id, 'out')} />
+              </div>
+            ))}
+          </div>
+        )}
 
         <div className="track track-notes" data-label="Obs.">
           {project.notes.map((n) => (

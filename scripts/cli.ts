@@ -2,7 +2,7 @@
 // Pensada para o Claude operar o projeto sem abrir a interface.
 import fs from 'node:fs';
 import path from 'node:path';
-import { addSource, createProject, detectSilences, listProjects, projectDir, readProject, run, writeProject } from '../server/store';
+import { addSource, AUDIO_EXT, createProject, detectSilences, listProjects, projectDir, readProject, run, writeProject } from '../server/store';
 import { renderProject, type RenderOptions } from '../server/render';
 import { frameFile, summaryText } from '../server/summary';
 import { COMPONENTS } from '../src/motion/components';
@@ -48,12 +48,18 @@ async function main() {
       const [slug, ...files] = pos;
       if (!slug || !files.length) die('uso: import <slug> <arquivo...> [--add]');
       const media = path.join(projectDir(slug), 'media');
-      fs.mkdirSync(media, { recursive: true });
+      fs.mkdirSync(path.join(media, 'audio'), { recursive: true });
       for (const f of files) {
         const name = path.basename(f).replace(/[^a-zA-Z0-9._-]+/g, '_');
-        const dest = path.join(media, name);
+        // áudio (mp3/wav/m4a/aac/ogg) vai para media/audio/
+        const rel = AUDIO_EXT.test(name) ? `audio/${name}` : name;
+        const dest = path.join(media, rel);
         if (path.resolve(f) !== dest) fs.copyFileSync(f, dest);
-        const src = await addSource(slug, name);
+        const src = await addSource(slug, rel);
+        if (src.kind === 'audio') {
+          console.log(`${src.id}\t${src.file}\t${src.duration.toFixed(2)}s\táudio (use audio[] no project.json)`);
+          continue;
+        }
         if (flags.add && src.kind !== 'image') {
           const p = readProject(slug);
           p.clips.push({ id: uid('c'), sourceId: src.id, in: 0, out: src.duration, name: src.label });
@@ -129,7 +135,7 @@ async function main() {
       console.log(`Comandos:
   list                                   lista os projetos
   new <nome> [--slug x]                  cria um projeto
-  import <slug> <arquivos...> [--add]    copia mídia para o projeto (--add coloca na timeline)
+  import <slug> <arquivos...> [--add]    copia mídia (vídeo, imagem ou áudio) para o projeto (--add coloca vídeo na timeline)
   summary <slug>                         resumo legível: timeline, textos e observações
   silences <slug> <sourceId>             lista os silêncios de uma fonte
   frame <slug> <segundos> [--camadas]    exporta o quadro desse ponto (PNG); --camadas = quadro final com camadas

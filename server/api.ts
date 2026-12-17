@@ -6,6 +6,7 @@ import type { Project } from '../shared/types';
 import {
   PROJECTS_DIR,
   addSource,
+  AUDIO_EXT,
   createProject,
   detectSilences,
   listProjects,
@@ -209,7 +210,9 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, next:
       // upload: corpo bruto do arquivo, nome em ?name=
       if (sub === 'upload' && method === 'POST') {
         const name = safeName(url.searchParams.get('name') ?? 'video.mp4');
-        const mediaDir = path.join(projectDir(slug), 'media');
+        // áudio vai para media/audio/
+        const isAudio = AUDIO_EXT.test(name);
+        const mediaDir = path.join(projectDir(slug), 'media', isAudio ? 'audio' : '');
         fs.mkdirSync(mediaDir, { recursive: true });
         let target = name;
         let i = 2;
@@ -223,7 +226,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, next:
           ws.on('finish', resolve);
           ws.on('error', reject);
         });
-        const source = await addSource(slug, target, url.searchParams.get('label') ?? undefined);
+        const source = await addSource(slug, isAudio ? `audio/${target}` : target, url.searchParams.get('label') ?? undefined);
         return json(res, 201, { source, project: readProject(slug) });
       }
 

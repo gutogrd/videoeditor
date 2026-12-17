@@ -27,8 +27,12 @@ export function Preview({ slug, project, time, playing, onTime, onEnd }: Props) 
   const [stage, setStage] = useState({ w: 270, h: 480 });
   const placed = useMemo(() => layout(project), [project]);
   const total = useMemo(() => totalDuration(project), [project]);
+  // faixas de áudio: um <audio> por faixa, ligado ao WebAudio (ganho > 1, fades e duck por tempo)
+  const audios = useRef(new Map<string, HTMLAudioElement>());
+  const wa = useRef<{ ctx: AudioContext; gains: Map<string, GainNode>; wired: WeakSet<HTMLAudioElement> } | null>(null);
   const clock = useRef({ t: time, last: 0 });
   const timeRef = useRef(time);
+  const syncRef = useRef<(t: number, p: boolean) => void>(() => {});
   timeRef.current = time;
 
   const { width: W, height: H } = project.format;
@@ -50,8 +54,56 @@ export function Preview({ slug, project, time, playing, onTime, onEnd }: Props) 
   const at = locate(placed, time);
   const activeSource = at?.placed.clip.sourceId;
 
+  const ensureAudioGraph = () => {
+    if (!wa.current) {
+      const Ctx = window.AudioContext ?? (window as any).webkitAudioContext;
+      wa.current = { ctx: new Ctx(), gains: new Map(), wired: new WeakSet() };
+    }
+    const g = wa.current;
+    if (g.ctx.state === 'suspended') void g.ctx.resume();
+    audios.current.forEach((el, id) => {
+      if (g.wired.has(el)) return;
+      g.wired.add(el);
+      const gain = g.ctx.createGain();
+      g.ctx.createMediaElementSource(el).connect(gain).connect(g.ctx.destination);
+      g.gains.set(id, gain);
+    });
+    return g;
+  };
+
+  // sincroniza música e efeitos com o cursor: início/corte, volume, fades e duck (×0,3 quando há fala no trecho de vídeo)
+  const syncAudio = (t: number, isPlaying: boolean) => {
+    const tracks = project.audio ?? [];
+    if (!tracks.length) return;
+    const g = isPlaying ? ensureAudioGraph() : wa.current;
+    const cur = locate(placed, t);
+    const csrc = cur && project.sources.find((x) => x.id === cur.placed.clip.sourceId);
+    const voice = !!csrc && csrc.hasAudio && !(csrc.silences ?? []).some((x) => cur!.sourceTime >= x.start && cur!.sourceTime <= x.end);
+    for (const a of tracks) {
+      const el = audios.current.get(a.id);
+      if (!el) continue;
+      const len = a.out - a.in;
+      if (t < a.start || t >= a.start + len) {
+        if (!el.paused) el.pause();
+        continue;
+      }
+      const want = a.in + (t - a.start);
+      let vol = a.volume;
+      if (a.fadeIn) vol *= Math.min(1, (t - a.start) / a.fadeIn);
+      if (a.fadeOut) vol *= Math.min(1, (a.start + len - t) / a.fadeOut);
+      if (a.duck && voice) vol *= 0.3;
+      const gain = g?.gains.get(a.id);
+      if (gain && g) gain.gain.setTargetAtTime(vol, g.ctx.currentTime, 0.04);
+      else el.volume = Math.min(1, Math.max(0, vol));
+      if (Math.abs(el.currentTime - want) > (isPlaying ? 0.15 : 0.03)) el.currentTime = want;
+      if (isPlaying && el.paused) el.play().catch(() => {});
+      if (!isPlaying && !el.paused) el.pause();
+    }
+  };
+
   // sincroniza os vídeos com o tempo atual
   const sync = (t: number, isPlaying: boolean) => {
+    syncAudio(t, isPlaying);
     const cur = locate(placed, t);
     videos.current.forEach((v, sid) => {
       if (!cur || sid !== cur.placed.clip.sourceId) {
@@ -66,11 +118,13 @@ export function Preview({ slug, project, time, playing, onTime, onEnd }: Props) 
     });
   };
 
+  syncRef.current = sync;
+
   // parado: segue o cursor
   useEffect(() => {
     if (!playing) sync(time, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [time, playing, placed]);
+  }, [time, playing, placed, project.audio]);
 
   // tocando: relógio próprio
   useEffect(() => {
@@ -90,11 +144,11 @@ export function Preview({ slug, project, time, playing, onTime, onEnd }: Props) 
       } else c.t += dt;
       if (c.t >= total) {
         onTime(total);
-        sync(total, false);
+        syncRef.current(total, false);
         onEnd();
         return;
       }
-      sync(c.t, true);
+      syncRef.current(c.t, true);
       onTime(c.t);
       raf = requestAnimationFrame(tick);
     };
@@ -102,6 +156,7 @@ export function Preview({ slug, project, time, playing, onTime, onEnd }: Props) 
     return () => {
       cancelAnimationFrame(raf);
       videos.current.forEach((v) => v.pause());
+      audios.current.forEach((el) => el.pause());
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playing, placed, total]);
@@ -152,7 +207,22 @@ export function Preview({ slug, project, time, playing, onTime, onEnd }: Props) 
   return (
     <div className="preview-box" ref={boxRef}>
       <div className="stage" ref={stageRef} style={{ width: stage.w, height: stage.h }}>
-        {project.sources.map((s) => (
+        {(project.audio ?? []).map((a) => {
+          const src = project.sources.find((x) => x.id === a.sourceId);
+          return src ? (
+            <audio
+              key={a.id}
+              data-audio={a.id}
+              ref={(el) => {
+                if (el) audios.current.set(a.id, el);
+                else audios.current.delete(a.id);
+              }}
+              src={backend.mediaUrl(slug, src.file)}
+              preload="auto"
+            />
+          ) : null;
+        })}
+        {project.sources.filter((s) => s.kind !== 'audio').map((s) => (
           <video
             key={s.id}
             ref={(el) => {

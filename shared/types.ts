@@ -46,7 +46,8 @@ export interface Source {
   /** silêncios detectados na fonte (preenchido ao importar; usado por "Tirar silêncios") */
   silences?: { start: number; end: number }[];
   /** imagem (png/jpg/webp/svg) para usar em camadas; sem isso = vídeo */
-  kind?: 'video' | 'image';
+  /** audio (mp3/wav/m4a/aac/ogg) para as faixas de áudio; sem isso = vídeo */
+  kind?: 'video' | 'image' | 'audio';
 }
 
 export interface Clip {
@@ -70,6 +71,28 @@ export interface Clip {
   zoomTo?: number;
   /** cor do trecho na timeline (só visual) */
   color?: string;
+}
+
+/** faixa de áudio por cima do vídeo: música ou efeito sonoro */
+export interface AudioTrack {
+  id: string;
+  kind: 'music' | 'sfx';
+  /** fonte com kind "audio" */
+  sourceId: string;
+  /** onde a faixa começa na timeline */
+  start: number;
+  /** trecho usado do arquivo de origem */
+  in: number;
+  out: number;
+  /** 0 a 2 (1 = original) */
+  volume: number;
+  fadeIn?: number;
+  fadeOut?: number;
+  /** abaixa a faixa enquanto há fala nos trechos de vídeo (compressor com a voz como chave) */
+  duck?: boolean;
+  name?: string;
+  /** pista: 0 ou 1 */
+  track?: number;
 }
 
 export interface TextOverlay {
@@ -205,6 +228,8 @@ export interface Project {
   texts: TextOverlay[];
   /** camadas animadas por cima do vídeo (texto, imagem, componentes do GC Motion), como as Sequences do Remotion */
   layers?: Layer[];
+  /** música e efeitos sonoros (opcional) */
+  audio?: AudioTrack[];
   notes: Note[];
   updatedAt?: string;
 }

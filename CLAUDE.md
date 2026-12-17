@@ -117,6 +117,21 @@ com `publish_files` em modo patch, só os arquivos novos.
   pelo FFmpeg. Localmente precisa de `npm i -D playwright && npx playwright install chromium`.
 - Fila: Exportar adiciona pedidos a uma fila (um render por vez); a API é `/api/queue`.
 
+## Faixas de áudio (música e efeitos sonoros)
+
+`audio[]` (opcional) fica por cima da voz dos trechos. Cada item: `{ id (a…), kind: "music"|"sfx", sourceId, start,
+in, out, volume, fadeIn?, fadeOut?, duck?, name?, track? }`.
+
+- `sourceId` aponta para uma fonte com `kind: "audio"` (mp3/wav/m4a/aac/ogg). Importe com `cli import <slug> musica.mp3`
+  (vai para `media/audio/`; não entra na timeline sozinho) ou pelo upload da interface.
+- `start` = onde a faixa começa **na timeline**; `in`/`out` = trecho usado **do arquivo de origem**. A faixa dura `out − in`
+  e o que passar do fim do vídeo é cortado.
+- `volume` 0 a 2 (1 = original); `fadeIn`/`fadeOut` em segundos; `track` 0 ou 1 (pista na timeline, só visual).
+- `duck: true` (música): abaixa a faixa enquanto há fala nos trechos de vídeo (compressor com a voz como chave).
+  Na prévia é aproximado (×0,3 quando o tempo da fonte não está em `silences`).
+- Render: só quando há `audio` entra a mixagem nova (amix + limitador + loudnorm −14 LUFS); sem `audio`, o áudio é o de sempre.
+- `summary` lista a seção "Áudio" com todas as faixas.
+
 ## Animações (B-roll ilustrativo)
 
 `animations/<nome>/index.html` é uma animação em SVG que expõe `window.render(t)` e

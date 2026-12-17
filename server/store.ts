@@ -132,6 +132,16 @@ export async function probe(file: string): Promise<Omit<Source, 'id' | 'file' | 
 
 /** Registra um arquivo que já está em projects/<slug>/media como fonte do projeto. */
 const IMAGE_EXT = /\.(png|jpe?g|webp|svg)$/i;
+export const AUDIO_EXT = /\.(mp3|wav|m4a|aac|ogg|oga|flac)$/i;
+
+/** áudio: só a duração (a faixa não tem imagem) */
+async function probeAudio(abs: string): Promise<Omit<Source, 'id' | 'file' | 'label'>> {
+  const r = await run('ffprobe', ['-v', 'error', '-print_format', 'json', '-show_streams', '-show_format', abs]);
+  if (r.code !== 0) throw new Error(`ffprobe falhou: ${r.stderr}`);
+  const info = JSON.parse(r.stdout);
+  if (!info.streams.some((x: any) => x.codec_type === 'audio')) throw new Error('arquivo sem trilha de áudio');
+  return { duration: Number(info.format.duration ?? 0), width: 0, height: 0, fps: 0, hasAudio: true, kind: 'audio' };
+}
 
 /** imagem (para camadas): largura e altura pelo ffprobe; SVG pelo próprio arquivo */
 async function probeImage(abs: string): Promise<Omit<Source, 'id' | 'file' | 'label'>> {
@@ -152,8 +162,8 @@ async function probeImage(abs: string): Promise<Omit<Source, 'id' | 'file' | 'la
 export async function addSource(slug: string, fileName: string, label?: string): Promise<Source> {
   const rel = path.posix.join('media', fileName);
   const abs = path.join(projectDir(slug), rel);
-  const meta = IMAGE_EXT.test(fileName) ? await probeImage(abs) : await probe(abs);
-  const silences = meta.hasAudio ? await detectSilences(abs).catch(() => []) : [];
+  const meta = IMAGE_EXT.test(fileName) ? await probeImage(abs) : AUDIO_EXT.test(fileName) ? await probeAudio(abs) : await probe(abs);
+  const silences = meta.hasAudio && meta.kind !== 'audio' ? await detectSilences(abs).catch(() => []) : [];
   const p = readProject(slug);
   const existing = p.sources.find((s) => s.file === rel);
   const source: Source = {

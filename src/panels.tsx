@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from './icons';
 import { LayerInspector } from './LayerPanel';
+import { AudioInspector } from './AudioPanel';
 import { FORMATS, TRANSITIONS, type Clip, type Note, type Project, type TextOverlay, type TransitionType } from '../shared/types';
 import { clipLength, fmtTime } from '../shared/timeline';
 import { backend, type RenderFile, type RenderJob, type RenderOpts } from './backend';
@@ -78,22 +79,22 @@ export function ProjectPanel({ slug, project, update, onAddSource, onUpload, upl
           onDragLeave={() => setOver(false)}
           onDrop={(e) => { e.preventDefault(); setOver(false); if (e.dataTransfer.files.length) onUpload(e.dataTransfer.files); }}
         >
-          {uploading ?? 'Arraste vídeos ou imagens aqui, ou clique para escolher'}
+          {uploading ?? 'Arraste vídeos, imagens ou áudio aqui, ou clique para escolher'}
           <input ref={input} type="file" accept="video/*,audio/*,image/png,image/jpeg,image/webp,image/svg+xml" multiple hidden onChange={(e) => e.target.files && onUpload(e.target.files)} />
         </div>}
         <ul className="sources">
           {project.sources.map((s) => (
             <li key={s.id}>
-              {s.kind === 'image' ? <img className="src-thumb" src={backend.mediaUrl(slug, s.file)} alt="" /> : <video src={backend.mediaUrl(slug, s.file) + '#t=0.5'} preload="metadata" muted />}
+              {s.kind === 'audio' ? <span className="src-thumb src-audio"><Icon.music size={20} /></span> : s.kind === 'image' ? <img className="src-thumb" src={backend.mediaUrl(slug, s.file)} alt="" /> : <video src={backend.mediaUrl(slug, s.file) + '#t=0.5'} preload="metadata" muted />}
               <div className="src-info">
                 <input
                   className="src-label"
                   value={s.label}
                   onChange={(e) => update((p) => ({ ...p, sources: p.sources.map((x) => (x.id === s.id ? { ...x, label: e.target.value } : x)) }))}
                 />
-                <small>{s.kind === 'image' ? `imagem · ${s.width}x${s.height}` : `${fmtTime(s.duration)} · ${s.width}x${s.height}${s.hasAudio ? '' : ' · sem áudio'}`}</small>
+                <small>{s.kind === 'audio' ? `áudio · ${fmtTime(s.duration)}` : s.kind === 'image' ? `imagem · ${s.width}x${s.height}` : `${fmtTime(s.duration)} · ${s.width}x${s.height}${s.hasAudio ? '' : ' · sem áudio'}`}</small>
               </div>
-              <button title={s.kind === 'image' ? 'Inserir como camada no cursor' : 'Adicionar ao fim da timeline'} onClick={() => onAddSource(s.id)}><Icon.plus /></button>
+              <button title={s.kind === 'audio' ? 'Inserir como faixa de áudio no cursor' : s.kind === 'image' ? 'Inserir como camada no cursor' : 'Adicionar ao fim da timeline'} onClick={() => onAddSource(s.id)}><Icon.plus /></button>
             </li>
           ))}
         </ul>
@@ -196,6 +197,12 @@ export function Inspector({ project, selection, time, update, actions, onSeek }:
         </section>
       </div>
     );
+  }
+
+  if (selection.kind === 'audio') {
+    const a = (project.audio ?? []).find((x) => x.id === selection.id);
+    if (!a) return null;
+    return <AudioInspector project={project} track={a} time={time} update={update} onRemove={actions.remove} />;
   }
 
   if (selection.kind === 'layer') {

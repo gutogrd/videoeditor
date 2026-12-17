@@ -137,12 +137,54 @@ export function buildRender(project: Project, dir: string, outFile: string, opts
   const total = totalDuration(project);
   const from = Math.max(0, Math.min(opts.from ?? 0, total));
   const to = Math.max(from + 1 / fps, Math.min(opts.to ?? total, total));
+  let nInputs = project.clips.length;
   if (opts.overlayFile) {
-    const ov = project.clips.length;
+    const ov = nInputs++;
     args.push('-i', opts.overlayFile);
     filters.push(`[${ov}:v]setpts=PTS-STARTPTS+${n(from)}/TB[ovl]`);
     filters.push(`[${v}][ovl]overlay=0:0:format=auto:eof_action=pass[vlay]`);
     v = 'vlay';
+  }
+
+  // faixas de áudio (música e efeitos): só entram quando o projeto tem `audio`; sem isso a cadeia é a de sempre
+  if (opts.format !== 'png' && (project.audio ?? []).length) {
+    const tracks = project.audio!.filter((t) => project.sources.some((s) => s.id === t.sourceId) && t.out - t.in > 0.02 && t.start < total);
+    if (tracks.length) {
+      const needKey = tracks.some((t) => t.duck);
+      const keyN = tracks.filter((t) => t.duck).length;
+      if (needKey) filters.push(`[${a}]asplit=${1 + keyN}[avoice]${Array.from({ length: keyN }, (_, i) => `[akey${i}]`).join('')}`);
+      const voice = needKey ? 'avoice' : a;
+      const mix: string[] = [`[${voice}]`];
+      let ki = 0;
+      tracks.forEach((t, i) => {
+        const src = project.sources.find((x) => x.id === t.sourceId)!;
+        const idx = nInputs++;
+        args.push('-i', path.join(dir, src.file));
+        // áudio que passa do fim do vídeo é cortado
+        const len = Math.min(t.out - t.in, total - t.start);
+        const fi = Math.min(Math.max(0, t.fadeIn ?? 0), len);
+        const fo = Math.min(Math.max(0, t.fadeOut ?? 0), len);
+        const ms = Math.round(Math.max(0, t.start) * 1000);
+        const chain = [
+          `atrim=start=${n(t.in)}:end=${n(t.in + len)}`,
+          'asetpts=PTS-STARTPTS',
+          'aresample=48000',
+          'aformat=sample_fmts=fltp:channel_layouts=stereo',
+          `volume=${Math.min(2, Math.max(0, t.volume ?? 1))}`,
+        ];
+        if (fi > 0) chain.push(`afade=t=in:st=0:d=${n(fi)}`);
+        if (fo > 0) chain.push(`afade=t=out:st=${n(len - fo)}:d=${n(fo)}`);
+        if (ms > 0) chain.push(`adelay=${ms}|${ms}`);
+        let label = `at${i}`;
+        if (t.duck) {
+          filters.push(`[${idx}:a]${chain.join(',')}[${label}r]`);
+          filters.push(`[${label}r][akey${ki++}]sidechaincompress=threshold=0.06:ratio=4:attack=30:release=500[${label}]`);
+        } else filters.push(`[${idx}:a]${chain.join(',')}[${label}]`);
+        mix.push(`[${label}]`);
+      });
+      filters.push(`${mix.join('')}amix=inputs=${mix.length}:normalize=0:duration=first,alimiter=limit=0.95,loudnorm=I=-14:TP=-1.5,aresample=48000[amix]`);
+      a = 'amix';
+    }
   }
 
   // um quadro só: o áudio montado não tem saída, então vai para um sumidouro

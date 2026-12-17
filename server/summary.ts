@@ -15,7 +15,7 @@ export function summaryText(p: Project, slug: string): string {
   out.push(`Formato: ${p.format.width}x${p.format.height} @${p.format.fps}fps · Duração: ${t(totalDuration(p))}`);
   if (p.brief) out.push(`\nBriefing:\n${p.brief}`);
   out.push(`\nFontes:`);
-  for (const s of p.sources) out.push(`  ${s.id}  ${s.label}  (${s.file}, ${s.duration.toFixed(2)}s, ${s.width}x${s.height}${s.hasAudio ? '' : ', sem áudio'})`);
+  for (const s of p.sources) out.push(`  ${s.id}  ${s.label}  (${s.file}, ${s.duration.toFixed(2)}s, ${s.kind === 'audio' ? 'áudio' : `${s.width}x${s.height}${s.hasAudio ? '' : ', sem áudio'}`})`);
   out.push(`\nTimeline:`);
   for (const pc of L) {
     const c = pc.clip;
@@ -40,6 +40,15 @@ export function summaryText(p: Project, slug: string): string {
         .filter(Boolean)
         .join(', ');
       out.push(`  ${l.id} faixa ${l.track} [${t(l.start)} → ${t(l.end)}] "${l.name ?? ''}" ${what}${anim ? ` (${anim})` : ''}`);
+    }
+  }
+  if (p.audio?.length) {
+    out.push(`\nÁudio (música e efeitos):`);
+    for (const x of [...p.audio].sort((a, b) => a.start - b.start)) {
+      const src = p.sources.find((s) => s.id === x.sourceId);
+      const end = x.start + (x.out - x.in);
+      const fx = [x.fadeIn ? `fade in ${x.fadeIn}s` : '', x.fadeOut ? `fade out ${x.fadeOut}s` : '', x.duck ? 'duck (abaixa na fala)' : ''].filter(Boolean).join(', ');
+      out.push(`  ${x.id} ${x.kind === 'music' ? 'música' : 'sfx'} pista ${(x.track ?? 0) + 1} [${t(x.start)} → ${t(end)}] "${x.name ?? src?.label ?? x.sourceId}" fonte ${x.sourceId} ${x.in.toFixed(2)}–${x.out.toFixed(2)} vol ${x.volume}${fx ? ` (${fx})` : ''}`);
     }
   }
   const open = p.notes.filter((x) => x.status === 'open');

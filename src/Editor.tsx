@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import logo from './assets/logo-gc.png';
 import { Icon, TransitionIcon } from './icons';
-import { TRANSITIONS, uid, type Layer, type Project, type TransitionType } from '../shared/types';
+import { TRANSITIONS, uid, type AudioTrack, type Layer, type Project, type TransitionType } from '../shared/types';
 import { componentDef } from './motion/components';
 import { AddLayerButton } from './AddLayer';
 import { fmtTime, layout, totalDuration } from '../shared/timeline';
@@ -71,6 +71,7 @@ export function Editor({ slug, onExit }: { slug: string; onExit: () => void }) {
           if (selection.kind === 'clip') return ops.removeClip(p, selection.id);
           if (selection.kind === 'text') return { ...p, texts: p.texts.filter((x) => x.id !== selection.id) };
           if (selection.kind === 'layer') return { ...p, layers: (p.layers ?? []).filter((x) => x.id !== selection.id) };
+          if (selection.kind === 'audio') return { ...p, audio: (p.audio ?? []).filter((x) => x.id !== selection.id) };
           return { ...p, notes: p.notes.filter((x) => x.id !== selection.id) };
         });
         setSelection(null);
@@ -96,6 +97,24 @@ export function Editor({ slug, onExit }: { slug: string; onExit: () => void }) {
           return { ...p, layers: [...ls, layer] };
         });
         setSelection({ kind: 'layer', id });
+        setTab('props');
+      },
+      /** insere uma fonte de áudio como faixa no cursor, na primeira pista livre */
+      addAudio: (sourceId: string) => {
+        const id = uid('a');
+        update((p) => {
+          const src = p.sources.find((x) => x.id === sourceId);
+          if (!src) return p;
+          const as = p.audio ?? [];
+          const start = Math.round(time * 100) / 100;
+          const kind: AudioTrack['kind'] = src.duration > 8 ? 'music' : 'sfx';
+          const dur = Math.round(Math.max(0.1, kind === 'music' ? Math.min(src.duration, Math.max(1, totalDuration(p) - start || src.duration)) : src.duration) * 100) / 100;
+          const busy = (tr: number) => as.some((x) => (x.track ?? 0) === tr && x.start < start + dur && x.start + (x.out - x.in) > start);
+          const track = busy(0) && !busy(1) ? 1 : 0;
+          const a: AudioTrack = { id, kind, sourceId, start, in: 0, out: dur, volume: kind === 'music' ? 0.5 : 1, fadeIn: kind === 'music' ? 1 : undefined, fadeOut: kind === 'music' ? 1.5 : undefined, duck: kind === 'music' ? true : undefined, name: src.label, track };
+          return { ...p, audio: [...as, a] };
+        });
+        setSelection({ kind: 'audio', id });
         setTab('props');
       },
       duplicateLayer: (id: string) => {
@@ -164,6 +183,13 @@ export function Editor({ slug, onExit }: { slug: string; onExit: () => void }) {
       },
     };
   }, [update, time, selection, project, slug, showToast, seek, total]);
+
+  const addSourceToProject = (id: string) => {
+    const k = project?.sources.find((x) => x.id === id)?.kind;
+    if (k === 'image') act.addLayer({ kind: 'image', sourceId: id });
+    else if (k === 'audio') act.addAudio(id);
+    else update((p) => ops.appendSource(p, id));
+  };
 
   const upload = async (files: FileList) => {
     await flush();
@@ -239,7 +265,7 @@ export function Editor({ slug, onExit }: { slug: string; onExit: () => void }) {
         <code className="slug" title="Diga ao Claude o nome do projeto">{slug}</code>
       </header>
 
-      <aside className="left"><ProjectPanel slug={slug} project={project} update={update} onAddSource={(id) => (project.sources.find((x) => x.id === id)?.kind === 'image' ? act.addLayer({ kind: 'image', sourceId: id }) : update((p) => ops.appendSource(p, id)))} onUpload={upload} uploading={uploading} /></aside>
+      <aside className="left"><ProjectPanel slug={slug} project={project} update={update} onAddSource={(id) => addSourceToProject(id)} onUpload={upload} uploading={uploading} /></aside>
 
       <main className="center">
         <Preview slug={slug} project={project} time={time} playing={playing} onTime={setTime} onEnd={() => setPlaying(false)} />
@@ -252,7 +278,7 @@ export function Editor({ slug, onExit }: { slug: string; onExit: () => void }) {
           <button className={tab === 'notes' ? 'on' : ''} onClick={() => setTab('notes')}>Observações{openNotes ? <span className="badge">{openNotes}</span> : null}</button>
           <button className={tab === 'export' ? 'on' : ''} onClick={() => setTab('export')}>Exportar</button>
         </nav>
-        {tab === 'media' && <ProjectPanel slug={slug} project={project} update={update} onAddSource={(id) => (project.sources.find((x) => x.id === id)?.kind === 'image' ? act.addLayer({ kind: 'image', sourceId: id }) : update((p) => ops.appendSource(p, id)))} onUpload={upload} uploading={uploading} />}
+        {tab === 'media' && <ProjectPanel slug={slug} project={project} update={update} onAddSource={(id) => addSourceToProject(id)} onUpload={upload} uploading={uploading} />}
         {tab === 'props' && <Inspector project={project} selection={selection} time={time} update={update} actions={act} onSeek={seek} />}
         {tab === 'notes' && <NotesPanel project={project} time={time} selection={selection} update={update} onSeek={seek} composeSignal={compose} />}
         {tab === 'export' && <ExportPanel slug={slug} flush={flush} name={project.name} time={time} total={total} />}

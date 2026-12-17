@@ -125,6 +125,19 @@ export const Icon = {
       <circle className="accf" cx="15.5" cy="9" r="1.6" stroke="none" />
     </S>
   ),
+  music: (p: P) => (
+    <S {...p}>
+      <path d="M9 18V6.5l10-2V16" />
+      <circle className="accf" cx="6.5" cy="18" r="2.5" stroke="none" />
+      <circle className="accf" cx="16.5" cy="16" r="2.5" stroke="none" />
+    </S>
+  ),
+  sfx: (p: P) => (
+    <S {...p}>
+      <path d="M4 10v4h3l4.5 3.5v-11L7 10H4Z" />
+      <path className="acc" d="M15 9.5a3.5 3.5 0 0 1 0 5M17.5 7a7 7 0 0 1 0 10" />
+    </S>
+  ),
   layers: (p: P) => (
     <S {...p}>
       <path d="m12 4 8.5 4.5L12 13 3.5 8.5 12 4Z" />
