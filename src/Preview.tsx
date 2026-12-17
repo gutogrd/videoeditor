@@ -30,6 +30,38 @@ export function Preview({ slug, project, time, playing, onTime, onEnd }: Props) 
   // faixas de áudio: um <audio> por faixa, ligado ao WebAudio (ganho > 1, fades e duck por tempo)
   const audios = useRef(new Map<string, HTMLAudioElement>());
   const wa = useRef<{ ctx: AudioContext; gains: Map<string, GainNode>; wired: WeakSet<HTMLAudioElement> } | null>(null);
+  // imagens das camadas: carregadas e decodificadas ao abrir (e quando as fontes mudam); a referência no cache evita que sejam descartadas
+  const imgCache = useRef(new Map<string, HTMLImageElement>());
+  const [loadingMedia, setLoadingMedia] = useState(() => project.sources.some((s) => s.kind === 'image'));
+  const imageKey = project.sources.filter((s) => s.kind === 'image').map((s) => `${s.id}|${s.file}`).join(',');
+  useEffect(() => {
+    const imgs = project.sources.filter((s) => s.kind === 'image');
+    const live = new Set(imgs.map((s) => `${s.id}|${s.file}`));
+    imgCache.current.forEach((_, k) => !live.has(k) && imgCache.current.delete(k));
+    if (!imgs.length) {
+      setLoadingMedia(false);
+      return;
+    }
+    let alive = true;
+    setLoadingMedia(true);
+    Promise.all(
+      imgs.map(async (s) => {
+        const k = `${s.id}|${s.file}`;
+        let im = imgCache.current.get(k);
+        if (!im) {
+          im = new Image();
+          im.src = backend.mediaUrl(slug, s.file);
+          imgCache.current.set(k, im);
+        }
+        await im.decode().catch(() => {});
+      }),
+    ).then(() => alive && setLoadingMedia(false));
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [imageKey, slug]);
+
   const clock = useRef({ t: time, last: 0 });
   const timeRef = useRef(time);
   const syncRef = useRef<(t: number, p: boolean) => void>(() => {});
@@ -128,7 +160,7 @@ export function Preview({ slug, project, time, playing, onTime, onEnd }: Props) 
 
   // tocando: relógio próprio
   useEffect(() => {
-    if (!playing) return;
+    if (!playing || loadingMedia) return;
     let raf = 0;
     clock.current = { t: timeRef.current >= total - 0.05 ? 0 : timeRef.current, last: performance.now() };
     const tick = (now: number) => {
@@ -159,7 +191,7 @@ export function Preview({ slug, project, time, playing, onTime, onEnd }: Props) 
       audios.current.forEach((el) => el.pause());
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playing, placed, total]);
+  }, [playing, placed, total, loadingMedia]);
 
   // prévia aproximada de cada tipo de transição (o MP4 final usa o xfade do FFmpeg).
   // u vai de 0 a 1 ao longo da transição; o trecho ativo troca no meio (u = 0,5).
@@ -242,6 +274,7 @@ export function Preview({ slug, project, time, playing, onTime, onEnd }: Props) 
         ))}
         {overlay && <div className="dim" style={{ background: overlay.color, opacity: overlay.opacity }} />}
         <LayerStage project={project} time={time} displayWidth={stage.w} mediaUrl={(f) => backend.mediaUrl(slug, f)} logo={logoFull} />
+        {loadingMedia && <div className="media-loading">carregando mídia…</div>}
         {fx && <div className="tr-chip">Transição · {fx.label}</div>}
         {texts.map((x) => (
           <div

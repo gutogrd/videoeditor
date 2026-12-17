@@ -227,8 +227,8 @@ export function Editor({ slug, onExit }: { slug: string; onExit: () => void }) {
       else if (k === 'delete' || k === 'backspace') a.remove();
       else if (k === 'n') { e.preventDefault(); a.note(); }
       else if (k === 't') a.addText();
-      else if (k === 'arrowleft') { e.preventDefault(); seek(time - (e.shiftKey ? 1 : 1 / fps)); }
-      else if (k === 'arrowright') { e.preventDefault(); seek(Math.min(total, time + (e.shiftKey ? 1 : 1 / fps))); }
+      else if (k === 'arrowleft') { e.preventDefault(); seek(e.shiftKey ? time - 1 : Math.round(time * fps - 1) / fps); }
+      else if (k === 'arrowright') { e.preventDefault(); seek(Math.min(total, e.shiftKey ? time + 1 : Math.round(time * fps + 1) / fps)); }
       else if (k === 'arrowup') { e.preventDefault(); a.jumpClip(-1); }
       else if (k === 'arrowdown') { e.preventDefault(); a.jumpClip(1); }
       else if (k === 'home') seek(0);
