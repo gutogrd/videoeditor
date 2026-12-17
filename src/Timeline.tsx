@@ -255,7 +255,7 @@ export function Timeline({ project, time, pps, selection, onSeek, onSelect, onRe
               title={`${layerLabel(l)} · faixa ${l.track + 1}`}
             >
               <div className="handle left" onPointerDown={(e) => dragLayer(e, l.id, 'start')} />
-              {l.kind === 'component' ? <Icon.claude size={12} /> : l.kind === 'text' ? <Icon.text size={12} /> : <Icon.image size={12} />}
+              {l.kind === 'component' ? <Icon.claude size={12} /> : l.kind === 'text' ? <Icon.text size={12} /> : l.kind === 'video' ? <Icon.video size={12} /> : <Icon.image size={12} />}
               <span className="clip-name">{layerLabel(l)}</span>
               {!!l.keyframes?.length && <span className="kf-dots">{l.keyframes.map((k, i) => <i key={i} style={{ left: k.t * pps }} />)}</span>}
               <div className="handle right" onPointerDown={(e) => dragLayer(e, l.id, 'end')} />

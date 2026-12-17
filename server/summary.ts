@@ -15,7 +15,7 @@ export function summaryText(p: Project, slug: string): string {
   out.push(`Formato: ${p.format.width}x${p.format.height} @${p.format.fps}fps · Duração: ${t(totalDuration(p))}`);
   if (p.brief) out.push(`\nBriefing:\n${p.brief}`);
   out.push(`\nFontes:`);
-  for (const s of p.sources) out.push(`  ${s.id}  ${s.label}  (${s.file}, ${s.duration.toFixed(2)}s, ${s.kind === 'audio' ? 'áudio' : `${s.width}x${s.height}${s.hasAudio ? '' : ', sem áudio'}`})`);
+  for (const s of p.sources) out.push(`  ${s.id}  ${s.label}  (${s.file}, ${s.duration.toFixed(2)}s, ${s.kind === 'audio' ? 'áudio' : `${s.width}x${s.height}${s.kind === 'image' ? ', imagem' : s.hasAudio ? '' : ', sem áudio'}${s.hasAlpha ? ', com alfa' : ''}`})`);
   out.push(`\nTimeline:`);
   for (const pc of L) {
     const c = pc.clip;
@@ -35,7 +35,7 @@ export function summaryText(p: Project, slug: string): string {
   if (p.layers?.length) {
     out.push(`\nCamadas (faixa maior fica por cima):`);
     for (const l of [...p.layers].sort((a, b) => b.track - a.track || a.start - b.start)) {
-      const what = l.kind === 'component' ? `${l.component} ${JSON.stringify(l.props)}` : l.kind === 'text' ? `texto ${JSON.stringify(l.text)}` : `imagem ${l.sourceId}`;
+      const what = l.kind === 'component' ? `${l.component} ${JSON.stringify(l.props)}` : l.kind === 'text' ? `texto ${JSON.stringify(l.text)}` : l.kind === 'video' ? `vídeo ${l.sourceId} ${l.in.toFixed(2)}s${l.width ? ` largura ${l.width}px` : ''}${l.mute === false ? ` com áudio vol ${l.volume ?? 1}` : ' mudo'}${l.loop ? ' em loop' : ''}` : `imagem ${l.sourceId}`;
       const anim = [l.enter ? `entra ${l.enter.anim} ${l.enter.duration}s` : '', l.exit ? `sai ${l.exit.anim} ${l.exit.duration}s` : '', l.keyframes?.length ? `${l.keyframes.length} keyframes` : '', l.hidden ? 'oculta' : '']
         .filter(Boolean)
         .join(', ');

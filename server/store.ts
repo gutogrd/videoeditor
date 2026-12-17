@@ -120,6 +120,8 @@ export async function probe(file: string): Promise<Omit<Source, 'id' | 'file' | 
     Number(v.tags?.rotate ?? v.side_data_list?.find((s: any) => s.rotation !== undefined)?.rotation ?? 0),
   );
   if (rot === 90 || rot === 270) [width, height] = [height, width];
+  // alfa: pix_fmt com canal 'a' (yuva420p, argb, rgba…) ou webm VP9 com a tag alpha_mode (o ffprobe mostra yuv420p)
+  const hasAlpha = /^(yuva|argb|rgba|bgra|abgr|gbrap|ya)/.test(String(v.pix_fmt ?? '')) || String(v.tags?.alpha_mode ?? v.tags?.ALPHA_MODE ?? '') === '1';
   const [n, d] = String(v.avg_frame_rate || v.r_frame_rate || '30/1').split('/').map(Number);
   return {
     duration: Number(info.format.duration ?? v.duration ?? 0),
@@ -127,6 +129,7 @@ export async function probe(file: string): Promise<Omit<Source, 'id' | 'file' | 
     height,
     fps: d ? Math.round((n / d) * 100) / 100 : 30,
     hasAudio: !!a,
+    ...(hasAlpha ? { hasAlpha: true } : {}),
   };
 }
 

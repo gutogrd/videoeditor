@@ -273,7 +273,7 @@ export function Preview({ slug, project, time, playing, onTime, onEnd }: Props) 
           />
         ))}
         {overlay && <div className="dim" style={{ background: overlay.color, opacity: overlay.opacity }} />}
-        <LayerStage project={project} time={time} displayWidth={stage.w} mediaUrl={(f) => backend.mediaUrl(slug, f)} logo={logoFull} />
+        <LayerStage project={project} time={time} playing={playing} displayWidth={stage.w} mediaUrl={(f) => backend.mediaUrl(slug, f)} logo={logoFull} />
         {loadingMedia && <div className="media-loading">carregando mídia…</div>}
         {fx && <div className="tr-chip">Transição · {fx.label}</div>}
         {texts.map((x) => (

@@ -35,7 +35,7 @@ export function LayerInspector({ project, layer, time, update, onSeek, onRemove,
     set({ keyframes: [...kfs.filter((k) => Math.abs(k.t - t) > 0.01), { t, ...roundT(cur), ease: 'gc' as Ease }].sort((a, b) => a.t - b.t) });
   };
   const def = layer.kind === 'component' ? componentDef(layer.component) : undefined;
-  const title = layer.kind === 'component' ? def?.label ?? layer.component : layer.kind === 'text' ? 'Texto animado' : 'Imagem';
+  const title = layer.kind === 'component' ? def?.label ?? layer.component : layer.kind === 'text' ? 'Texto animado' : layer.kind === 'video' ? 'Vídeo' : 'Imagem';
   const images = project.sources.filter((s) => s.kind === 'image');
 
   return (
@@ -95,6 +95,25 @@ export function LayerInspector({ project, layer, time, update, onSeek, onRemove,
               </label>
               <label className="inline"><input type="checkbox" checked={!!layer.byWord} onChange={(e) => set({ byWord: e.target.checked })} /> Palavra por palavra</label>
             </div>
+          </>
+        )}
+        {layer.kind === 'video' && (
+          <>
+            <label>Vídeo
+              <select value={layer.sourceId} onChange={(e) => set({ sourceId: e.target.value })}>
+                {project.sources.filter((s) => s.kind !== 'image' && s.kind !== 'audio').map((s) => <option key={s.id} value={s.id}>{s.label}{s.hasAlpha ? ' (alfa)' : ''}</option>)}
+              </select>
+            </label>
+            <div className="row">
+              <label>Começa em (s da fonte)<N value={layer.in} min={0} step={0.05} onChange={(v) => set({ in: Math.max(0, v) })} /></label>
+              <label>Largura (px)<N value={layer.width ?? project.format.width} min={20} max={4000} step={10} onChange={(v) => set({ width: v })} /></label>
+            </div>
+            <div className="row">
+              <label className="inline"><input type="checkbox" checked={layer.mute !== false} onChange={(e) => set({ mute: e.target.checked ? undefined : false })} /> Sem áudio</label>
+              <label className="inline"><input type="checkbox" checked={!!layer.loop} onChange={(e) => set({ loop: e.target.checked || undefined })} /> Repetir (loop)</label>
+            </div>
+            {layer.mute === false && <label>Volume · {Math.round((layer.volume ?? 1) * 100)}%<input type="range" min={0} max={2} step={0.05} value={layer.volume ?? 1} onChange={(e) => set({ volume: Number(e.target.value) })} /></label>}
+            <small className="muted">No MP4, o vídeo fica por cima do trecho e abaixo das outras camadas; entrada/saída viram fade e keyframes só valem na prévia.</small>
           </>
         )}
         {layer.kind === 'image' && (

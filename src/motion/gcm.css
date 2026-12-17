@@ -169,3 +169,5 @@
 .gcm-text { position: absolute; left: 50%; top: 50%; white-space: pre-wrap; }
 .gcm-text .w { display: inline-block; white-space: pre; }
 .gcm-img { position: absolute; left: 50%; top: 50%; display: block; }
+
+.gcm-root .gcm-vid { position: absolute; inset: auto; left: 50%; top: 50%; height: auto; display: block; background: transparent; }

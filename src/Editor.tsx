@@ -78,12 +78,13 @@ export function Editor({ slug, onExit }: { slug: string; onExit: () => void }) {
       },
       moveClip: (id: string, d: -1 | 1) => update((p) => ops.moveClip(p, id, d)),
       /** insere uma camada no cursor, na primeira faixa livre naquele intervalo */
-      addLayer: (spec: { kind: 'text' } | { kind: 'image'; sourceId: string } | { kind: 'component'; component: string }) => {
+      addLayer: (spec: { kind: 'text' } | { kind: 'image'; sourceId: string } | { kind: 'video'; sourceId: string } | { kind: 'component'; component: string }) => {
         const id = uid('l');
         update((p) => {
           const def = spec.kind === 'component' ? componentDef(spec.component) : undefined;
           const start = Math.round(time * 100) / 100;
-          const end = Math.round((time + (def?.duration ?? 3)) * 100) / 100;
+          const vsrc = spec.kind === 'video' ? p.sources.find((x) => x.id === spec.sourceId) : undefined;
+          const end = Math.round((time + (vsrc ? Math.max(0.5, vsrc.duration) : def?.duration ?? 3)) * 100) / 100;
           const ls = p.layers ?? [];
           let track = 0;
           while (ls.some((l) => l.track === track && l.start < end && l.end > start)) track++;
@@ -91,6 +92,8 @@ export function Editor({ slug, onExit }: { slug: string; onExit: () => void }) {
           const layer: Layer =
             spec.kind === 'component'
               ? { ...base, kind: 'component', component: spec.component, props: { ...(def?.defaults ?? {}) }, enter: { anim: 'none', duration: 0.3 }, exit: { anim: 'fade', duration: 0.3 } }
+              : spec.kind === 'video'
+                ? { ...base, kind: 'video', sourceId: spec.sourceId, in: 0, width: p.format.width, enter: { anim: 'fade', duration: 0.2 }, exit: { anim: 'fade', duration: 0.2 } }
               : spec.kind === 'image'
                 ? { ...base, kind: 'image', sourceId: spec.sourceId, width: 600, radius: 24, enter: { anim: 'pop', duration: 0.4 } }
                 : { ...base, kind: 'text', text: 'Texto animado', size: 96, weight: 800, color: '#ffffff', align: 'center', font: 'sans', width: 920, byWord: true, enter: { anim: 'rise', duration: 0.4 } };

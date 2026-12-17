@@ -20,7 +20,8 @@ let project: Project;
 let base = '';
 
 window.__setup = async (p, mediaBase) => {
-  project = p;
+  // camadas de vídeo são sobrepostas pelo FFmpeg, não pelo navegador
+  project = { ...p, layers: (p.layers ?? []).filter((l) => l.kind !== 'video') };
   base = mediaBase.replace(/\/?$/, '/');
   el.style.width = `${p.format.width}px`;
   el.style.height = `${p.format.height}px`;

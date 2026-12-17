@@ -125,6 +125,12 @@ export const Icon = {
       <circle className="accf" cx="15.5" cy="9" r="1.6" stroke="none" />
     </S>
   ),
+  video: (p: P) => (
+    <S {...p}>
+      <rect x="3.5" y="5.5" width="12" height="13" rx="2" />
+      <path className="acc" d="m15.5 10.5 5-3v9l-5-3" />
+    </S>
+  ),
   music: (p: P) => (
     <S {...p}>
       <path d="M9 18V6.5l10-2V16" />

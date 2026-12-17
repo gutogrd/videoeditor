@@ -372,3 +372,4 @@ h3 .ico { display: inline-block; vertical-align: -2px; margin-right: 2px; }
 .sources .src-audio .ico .accf { fill: currentColor; }
 
 .media-loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 8; background: rgba(8,12,16,.6); color: var(--accent-strong); font-family: var(--font-mono); font-size: 12px; pointer-events: none; }
+.block.layer-video { background: #13283a; color: #7dd3fc; border-color: rgba(56,189,248,.35); }

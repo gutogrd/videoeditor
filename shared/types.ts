@@ -48,6 +48,8 @@ export interface Source {
   /** imagem (png/jpg/webp/svg) para usar em camadas; sem isso = vídeo */
   /** audio (mp3/wav/m4a/aac/ogg) para as faixas de áudio; sem isso = vídeo */
   kind?: 'video' | 'image' | 'audio';
+  /** vídeo com canal alfa (webm VP9 com alfa, MOV ProRes 4444/qtrle…); detectado no upload */
+  hasAlpha?: boolean;
 }
 
 export interface Clip {
@@ -177,7 +179,23 @@ export interface ComponentLayer extends LayerBase {
   props: Record<string, string | number | boolean>;
 }
 
-export type Layer = TextLayer | ImageLayer | ComponentLayer;
+/** vídeo por cima do trecho de baixo (overlay, com ou sem alfa); o áudio do trecho de baixo continua */
+export interface VideoLayer extends LayerBase {
+  kind: 'video';
+  sourceId: string;
+  /** ponto de entrada no arquivo de origem (s) */
+  in: number;
+  /** largura em px no quadro final (padrão: a largura do vídeo final) */
+  width?: number;
+  /** sem o áudio da camada (padrão: true) */
+  mute?: boolean;
+  /** 0 a 2, quando mute é false */
+  volume?: number;
+  /** repete o vídeo se a camada durar mais que o arquivo */
+  loop?: boolean;
+}
+
+export type Layer = TextLayer | ImageLayer | ComponentLayer | VideoLayer;
 
 export const LAYER_ANIMS: { value: LayerAnim; label: string }[] = [
   { value: 'none', label: 'Nenhuma (corte)' },

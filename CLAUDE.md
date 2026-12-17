@@ -109,6 +109,12 @@ com `publish_files` em modo patch, só os arquivos novos.
 - `kind: "text"`: `text`, `size`, `weight`, `color`, `background?`, `align`, `font` (`sans`|`mono`), `width?`,
   `byWord` (entra palavra por palavra).
 - `kind: "image"`: `sourceId` de uma fonte com `kind: "image"` (png/jpg/webp/svg importados), `width`, `radius?`.
+- `kind: "video"`: vídeo por cima do trecho de baixo (overlay, com ou sem alfa): `sourceId`, `in` (ponto de entrada na fonte, s),
+  `width?` (px, padrão = largura do vídeo), `mute?` (padrão `true`; `false` mixa o áudio da camada), `volume?` 0–2, `loop?`.
+  O upload aceita `.mov` e `.webm`; fontes com canal alfa ganham `hasAlpha: true`. Na prévia tudo anima como as outras camadas;
+  no MP4 o FFmpeg sobrepõe o vídeo **entre o vídeo base (com os `texts`) e as demais camadas** (texto/imagem/componentes ficam
+  sempre por cima, qualquer que seja a faixa), com `transform` fixo (x, y, scale, opacity, rotation) e entrada/saída como fade;
+  keyframes e as outras animações valem só na prévia.
 - Animações de entrada/saída: `none`, `fade`, `rise`, `drop`, `left`, `right`, `pop`, `spring`, `blur`
   (ver `LAYER_ANIMS` em `shared/types.ts`).
 - `keyframes`: `[{ t (s desde o início da camada), x, y, scale, opacity, rotation, ease }]`; com keyframes,

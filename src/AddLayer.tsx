@@ -4,7 +4,7 @@ import type { Project } from '../shared/types';
 import { COMPONENTS } from './motion/components';
 import { Icon } from './icons';
 
-type Spec = { kind: 'text' } | { kind: 'image'; sourceId: string } | { kind: 'component'; component: string };
+type Spec = { kind: 'text' } | { kind: 'image'; sourceId: string } | { kind: 'video'; sourceId: string } | { kind: 'component'; component: string };
 
 export function AddLayerButton({ project, onAdd }: { project: Project; onAdd: (s: Spec) => void }) {
   const [open, setOpen] = useState<{ left: number; bottom: number } | null>(null);
@@ -21,6 +21,7 @@ export function AddLayerButton({ project, onAdd }: { project: Project; onAdd: (s
     return () => { window.removeEventListener('pointerdown', close); window.removeEventListener('keydown', close); };
   }, [open]);
   const images = project.sources.filter((s) => s.kind === 'image');
+  const videos = project.sources.filter((s) => s.kind !== 'image' && s.kind !== 'audio');
   const pick = (s: Spec) => { onAdd(s); setOpen(null); };
   const groups = ['Falas', 'Dados', 'Processo', 'Marca'] as const;
   return (
@@ -45,6 +46,14 @@ export function AddLayerButton({ project, onAdd }: { project: Project; onAdd: (s
               <span className="lm-hint"><Icon.image /> Imagens aparecem aqui depois de importadas</span>
             )}
           </div>
+          {videos.length > 0 && (
+            <>
+              <div className="lm-title">Vídeo por cima (overlay)</div>
+              <div className="lm-row">
+                {videos.map((s) => <button key={s.id} onClick={() => pick({ kind: 'video', sourceId: s.id })}><Icon.video /> {s.label}{s.hasAlpha ? ' · alfa' : ''}</button>)}
+              </div>
+            </>
+          )}
           <div className="lm-title">Componentes GC Motion</div>
           {groups.map((g) => (
             <div key={g} className="lm-group">

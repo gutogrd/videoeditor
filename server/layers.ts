@@ -45,7 +45,7 @@ async function buildPage(): Promise<string> {
 
 /** há camadas visíveis no projeto? */
 export function hasLayers(project: Project) {
-  return (project.layers ?? []).some((l) => !l.hidden && l.end > l.start);
+  return (project.layers ?? []).some((l) => !l.hidden && l.end > l.start && l.kind !== 'video');
 }
 
 /**
@@ -91,7 +91,7 @@ export async function renderLayers(
     const f1 = Math.max(f0 + 1, Math.round(to * fps));
     for (let f = f0; f < f1; f++) {
       const t = f / fps;
-      const any = (project.layers ?? []).some((l) => !l.hidden && t >= l.start && t < l.end);
+      const any = (project.layers ?? []).some((l) => l.kind !== 'video' && !l.hidden && t >= l.start && t < l.end);
       if (!any) {
         if (!empty) {
           await page.evaluate((tt: number) => window.__frame(tt), -1);

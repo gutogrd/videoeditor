@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import type { Project, TextOverlay } from '../shared/types';
+import type { Project, TextOverlay, VideoLayer } from '../shared/types';
 import { hasLayers, renderLayers } from './layers';
 import { clipLength, effectiveTransition, totalDuration } from '../shared/timeline';
 
@@ -138,6 +138,41 @@ export function buildRender(project: Project, dir: string, outFile: string, opts
   const from = Math.max(0, Math.min(opts.from ?? 0, total));
   const to = Math.max(from + 1 / fps, Math.min(opts.to ?? total, total));
   let nInputs = project.clips.length;
+
+  // camadas de vídeo (overlay, com ou sem alfa): o FFmpeg sobrepõe por faixa, ENTRE o vídeo base (com os textos) e as camadas
+  // desenhadas pelo navegador (texto animado, imagens, componentes), que ficam sempre por cima. Posição/escala/opacidade/rotação
+  // fixas e entrada/saída como fade; keyframes e as outras animações só existem na prévia.
+  const videoAudio: { idx: number; layer: VideoLayer }[] = [];
+  const vlayers = (project.layers ?? [])
+    .filter((l): l is VideoLayer => l.kind === 'video' && !l.hidden && l.end > l.start && l.start < total)
+    .sort((x, y) => x.track - y.track || x.start - y.start);
+  vlayers.forEach((l, j) => {
+    const src = project.sources.find((x) => x.id === l.sourceId);
+    if (!src) throw new Error(`camada de vídeo ${l.id}: fonte ${l.sourceId} não existe`);
+    const idx = nInputs++;
+    const len = Math.min(l.end, total) - l.start;
+    const alphaVp9 = src.hasAlpha && /\.webm$/i.test(src.file);
+    if (alphaVp9) args.push('-c:v', 'libvpx-vp9'); // o decoder nativo do VP9 ignora o alfa
+    if (l.loop) args.push('-stream_loop', '-1');
+    args.push('-ss', n(Math.max(0, l.in)), '-t', n(len + 0.2), '-i', path.join(dir, src.file));
+    const tr = { x: 0, y: 0, scale: 1, opacity: 1, rotation: 0, ...l.transform };
+    const w = Math.max(2, Math.round((l.width ?? W) * Math.max(0.01, tr.scale) / 2) * 2);
+    const chain = [`setpts=PTS-STARTPTS`, `fps=${fps}`, 'format=rgba', `scale=${w}:-2`];
+    if (Math.abs(tr.rotation) > 0.01) chain.push(`rotate=${n((tr.rotation * Math.PI) / 180)}:c=none:ow=rotw(${n((tr.rotation * Math.PI) / 180)}):oh=roth(${n((tr.rotation * Math.PI) / 180)})`);
+    if (tr.opacity < 0.999) chain.push(`colorchannelmixer=aa=${n(Math.max(0, tr.opacity))}`);
+    const fin = l.enter && l.enter.anim !== 'none' ? Math.min(l.enter.duration, len) : 0;
+    const fout = l.exit && l.exit.anim !== 'none' ? Math.min(l.exit.duration, len) : 0;
+    if (fin > 0) chain.push(`fade=t=in:st=0:d=${n(fin)}:alpha=1`);
+    if (fout > 0) chain.push(`fade=t=out:st=${n(len - fout)}:d=${n(fout)}:alpha=1`);
+    chain.push(`trim=duration=${n(len)}`, `setpts=PTS-STARTPTS+${n(l.start)}/TB`);
+    filters.push(`[${idx}:v]${chain.join(',')}[vl${j}]`);
+    const nv = `vlay${j}`;
+    filters.push(
+      `[${v}][vl${j}]overlay=x='(main_w-overlay_w)/2+${n(tr.x)}':y='(main_h-overlay_h)/2+${n(tr.y)}':enable='between(t,${n(l.start)},${n(l.start + len)})':eof_action=pass:format=auto[${nv}]`,
+    );
+    v = nv;
+    if (l.mute === false && src.hasAudio) videoAudio.push({ idx, layer: l });
+  });
   if (opts.overlayFile) {
     const ov = nInputs++;
     args.push('-i', opts.overlayFile);
@@ -146,14 +181,14 @@ export function buildRender(project: Project, dir: string, outFile: string, opts
     v = 'vlay';
   }
 
-  // faixas de áudio (música e efeitos): só entram quando o projeto tem `audio`; sem isso a cadeia é a de sempre
-  if (opts.format !== 'png' && (project.audio ?? []).length) {
-    const tracks = project.audio!.filter((t) => project.sources.some((s) => s.id === t.sourceId) && t.out - t.in > 0.02 && t.start < total);
-    if (tracks.length) {
-      const needKey = tracks.some((t) => t.duck);
+  // faixas de áudio (música e efeitos) e áudio de camadas de vídeo não mudas: só entram quando existem;
+  // sem nenhum, a cadeia é a de sempre
+  if (opts.format !== 'png' && ((project.audio ?? []).length || videoAudio.length)) {
+    const tracks = (project.audio ?? []).filter((t) => project.sources.some((s) => s.id === t.sourceId) && t.out - t.in > 0.02 && t.start < total);
+    if (tracks.length || videoAudio.length) {
       const keyN = tracks.filter((t) => t.duck).length;
-      if (needKey) filters.push(`[${a}]asplit=${1 + keyN}[avoice]${Array.from({ length: keyN }, (_, i) => `[akey${i}]`).join('')}`);
-      const voice = needKey ? 'avoice' : a;
+      if (keyN) filters.push(`[${a}]asplit=${1 + keyN}[avoice]${Array.from({ length: keyN }, (_, i) => `[akey${i}]`).join('')}`);
+      const voice = keyN ? 'avoice' : a;
       const mix: string[] = [`[${voice}]`];
       let ki = 0;
       tracks.forEach((t, i) => {
@@ -175,11 +210,21 @@ export function buildRender(project: Project, dir: string, outFile: string, opts
         if (fi > 0) chain.push(`afade=t=in:st=0:d=${n(fi)}`);
         if (fo > 0) chain.push(`afade=t=out:st=${n(len - fo)}:d=${n(fo)}`);
         if (ms > 0) chain.push(`adelay=${ms}|${ms}`);
-        let label = `at${i}`;
+        const label = `at${i}`;
         if (t.duck) {
           filters.push(`[${idx}:a]${chain.join(',')}[${label}r]`);
           filters.push(`[${label}r][akey${ki++}]sidechaincompress=threshold=0.06:ratio=4:attack=30:release=500[${label}]`);
         } else filters.push(`[${idx}:a]${chain.join(',')}[${label}]`);
+        mix.push(`[${label}]`);
+      });
+      // áudio das camadas de vídeo (mute: false): entra como uma faixa, no início da camada
+      videoAudio.forEach(({ idx, layer: l }, i) => {
+        const len = Math.min(l.end, total) - l.start;
+        const ms = Math.round(Math.max(0, l.start) * 1000);
+        const label = `av${i}`;
+        filters.push(
+          `[${idx}:a]atrim=duration=${n(len)},asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${Math.min(2, Math.max(0, l.volume ?? 1))}${ms > 0 ? `,adelay=${ms}|${ms}` : ''}[${label}]`,
+        );
         mix.push(`[${label}]`);
       });
       filters.push(`${mix.join('')}amix=inputs=${mix.length}:normalize=0:duration=first,alimiter=limit=0.95,loudnorm=I=-14:TP=-1.5,aresample=48000[amix]`);
