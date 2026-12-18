@@ -6,6 +6,9 @@ import { backend } from './backend';
 import { LayerStage } from './motion/Layers';
 import logoFull from './assets/logo-gc-full.png';
 
+/** quanto antes (s) da troca de trecho a próxima fonte já fica pronta por baixo */
+const PRELOAD_AHEAD = 1.5;
+
 interface Props {
   slug: string;
   project: Project;
@@ -91,6 +94,19 @@ export function Preview({ slug, project, time, playing, onTime, onEnd, previewVo
 
   const at = locate(placed, time);
   const activeSource = at?.placed.clip.sourceId;
+  // só as fontes que estão em trechos ganham um <video> (dezenas de players fazem o Chrome suspender e a prévia engasgar)
+  const clipSourceIds = useMemo(() => new Set(project.clips.map((c) => c.sourceId)), [project.clips]);
+  const clipSources = project.sources.filter((s) => s.kind !== 'audio' && s.kind !== 'image' && clipSourceIds.has(s.id));
+  // fontes dos trechos que entram nos próximos ~1,5 s: ficam prontas por baixo (visíveis para o Chrome, mas com opacity 0), já no ponto de entrada
+  const upcomingAt = (t: number, activeId: string | undefined) => {
+    const out = new Map<string, number>();
+    for (const p of placed) {
+      const switchAt = p.start + p.transitionIn / 2;
+      if (switchAt > t && switchAt <= t + PRELOAD_AHEAD && p.clip.sourceId !== activeId && !out.has(p.clip.sourceId)) out.set(p.clip.sourceId, p.clip.in);
+    }
+    return out;
+  };
+  const upcoming = upcomingAt(time, activeSource);
 
   const ensureAudioGraph = () => {
     if (!wa.current) {
@@ -102,6 +118,7 @@ export function Preview({ slug, project, time, playing, onTime, onEnd, previewVo
     audios.current.forEach((el, id) => {
       if (g.wired.has(el)) return;
       g.wired.add(el);
+      el.volume = 1; // o volume passa a ser só do GainNode
       const gain = g.ctx.createGain();
       g.ctx.createMediaElementSource(el).connect(gain).connect(g.ctx.destination);
       g.gains.set(id, gain);
@@ -131,8 +148,12 @@ export function Preview({ slug, project, time, playing, onTime, onEnd, previewVo
       if (a.fadeOut) vol *= Math.min(1, (a.start + len - t) / a.fadeOut);
       if (a.duck && voice) vol *= 0.3;
       const gain = g?.gains.get(a.id);
-      if (gain && g) gain.gain.setTargetAtTime(vol, g.ctx.currentTime, 0.04);
-      else el.volume = Math.min(1, Math.max(0, vol));
+      if (gain && g) {
+        // com o WebAudio ligado o volume é só do GainNode; o elemento fica em 1 (senão uma faixa parada no início de um fadeIn ficaria muda)
+        el.volume = 1;
+        gain.gain.setTargetAtTime(vol, g.ctx.currentTime, 0.04);
+        el.dataset.gain = vol.toFixed(3);
+      } else el.volume = Math.min(1, Math.max(0, vol));
       if (Math.abs(el.currentTime - want) > (isPlaying ? 0.15 : 0.03)) el.currentTime = want;
       if (isPlaying && el.paused) el.play().catch(() => {});
       if (!isPlaying && !el.paused) el.pause();
@@ -143,9 +164,12 @@ export function Preview({ slug, project, time, playing, onTime, onEnd, previewVo
   const sync = (t: number, isPlaying: boolean) => {
     syncAudio(t, isPlaying);
     const cur = locate(placed, t);
+    const next = upcomingAt(t, cur?.placed.clip.sourceId);
     videos.current.forEach((v, sid) => {
       if (!cur || sid !== cur.placed.clip.sourceId) {
         if (!v.paused) v.pause();
+        const pre = next.get(sid);
+        if (pre !== undefined && Math.abs(v.currentTime - pre) > 0.05) v.currentTime = pre;
         return;
       }
       v.volume = Math.min(1, Math.max(0, (cur.placed.clip.volume ?? 1) * pv));
@@ -260,7 +284,7 @@ export function Preview({ slug, project, time, playing, onTime, onEnd, previewVo
             />
           ) : null;
         })}
-        {project.sources.filter((s) => s.kind !== 'audio').map((s) => (
+        {clipSources.map((s) => (
           <video
             key={s.id}
             ref={(el) => {
@@ -271,7 +295,8 @@ export function Preview({ slug, project, time, playing, onTime, onEnd, previewVo
             preload="auto"
             playsInline
             style={{
-              display: s.id === activeSource ? 'block' : 'none',
+              display: s.id === activeSource || upcoming.has(s.id) ? 'block' : 'none',
+              ...(s.id !== activeSource && upcoming.has(s.id) ? { opacity: 0, pointerEvents: 'none' as const } : null),
               objectFit: clip?.fit === 'contain' ? 'contain' : 'cover',
               transform: `scale(${zoomNow})`,
               ...(s.id === activeSource ? vfx : null),
