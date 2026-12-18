@@ -10,9 +10,17 @@ import { backend } from './backend';
 import { useProject } from './useProject';
 import { Preview } from './Preview';
 import { Timeline, type Selection } from './Timeline';
-import { ExportPanel, Inspector, NotesPanel, ProjectPanel } from './panels';
+import { ExportPanel, Inspector, MediaPanel, NotesPanel, ProjectInfoPanel } from './panels';
 
-type Tab = 'media' | 'props' | 'notes' | 'export';
+type Tab = 'project' | 'media' | 'props' | 'notes' | 'export';
+const TABS: { id: Tab; label: string; icon: keyof typeof Icon }[] = [
+  { id: 'project', label: 'Projeto', icon: 'rename' },
+  { id: 'media', label: 'Mídia', icon: 'video' },
+  { id: 'props', label: 'Propriedades', icon: 'keyframe' },
+  { id: 'notes', label: 'Observações', icon: 'note' },
+  { id: 'export', label: 'Exportar', icon: 'export' },
+];
+const tabKey = (slug: string) => `moviemate:tab:${slug}`;
 
 export function Editor({ slug, onExit }: { slug: string; onExit: () => void }) {
   const [toast, setToast] = useState<string | null>(null);
@@ -26,12 +34,29 @@ export function Editor({ slug, onExit }: { slug: string; onExit: () => void }) {
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [selection, setSelection] = useState<Selection>(null);
-  const [tab, setTab] = useState<Tab>('props');
+  const [tab, setTab] = useState<Tab>(() => {
+    try {
+      const v = localStorage.getItem(tabKey(slug)) as Tab | null;
+      if (v && TABS.some((t) => t.id === v)) return v;
+    } catch { /* sem localStorage */ }
+    return 'props';
+  });
+  const tabChosen = useRef(false);
   const [pps, setPps] = useState(40);
   const [compose, setCompose] = useState(0);
   const [uploading, setUploading] = useState<string | null>(null);
 
   const total = project ? totalDuration(project) : 0;
+
+  // lembra a última aba por projeto; projeto novo (sem mídia) abre em Mídia
+  useEffect(() => {
+    try { localStorage.setItem(tabKey(slug), tab); } catch { /* ignora */ }
+  }, [slug, tab]);
+  useEffect(() => {
+    if (!project || tabChosen.current) return;
+    tabChosen.current = true;
+    if (!project.sources.length) setTab('media');
+  }, [project]);
 
   // ao abrir, ajusta o zoom para a timeline inteira caber na tela
   const fitted = useRef(false);
@@ -268,20 +293,25 @@ export function Editor({ slug, onExit }: { slug: string; onExit: () => void }) {
         <code className="slug" title="Diga ao Claude o nome do projeto">{slug}</code>
       </header>
 
-      <aside className="left"><ProjectPanel slug={slug} project={project} update={update} onAddSource={(id) => addSourceToProject(id)} onUpload={upload} uploading={uploading} /></aside>
-
       <main className="center">
         <Preview slug={slug} project={project} time={time} playing={playing} onTime={setTime} onEnd={() => setPlaying(false)} />
       </main>
 
       <aside className="right">
-        <nav className="tabs">
-          <button className={`narrow-only ${tab === 'media' ? 'on' : ''}`} onClick={() => setTab('media')}>Mídia</button>
-          <button className={tab === 'props' ? 'on' : ''} onClick={() => setTab('props')}>Propriedades</button>
-          <button className={tab === 'notes' ? 'on' : ''} onClick={() => setTab('notes')}>Observações{openNotes ? <span className="badge">{openNotes}</span> : null}</button>
-          <button className={tab === 'export' ? 'on' : ''} onClick={() => setTab('export')}>Exportar</button>
+        <nav className="tabs" role="tablist">
+          {TABS.map((t) => {
+            const I = Icon[t.icon] as (p: { size?: number }) => JSX.Element;
+            return (
+              <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'on' : ''} title={t.label} onClick={() => setTab(t.id)}>
+                <I size={15} />
+                <span className="tab-label">{t.label}</span>
+                {t.id === 'notes' && openNotes ? <span className="badge">{openNotes}</span> : null}
+              </button>
+            );
+          })}
         </nav>
-        {tab === 'media' && <ProjectPanel slug={slug} project={project} update={update} onAddSource={(id) => addSourceToProject(id)} onUpload={upload} uploading={uploading} />}
+        {tab === 'project' && <ProjectInfoPanel project={project} update={update} />}
+        {tab === 'media' && <MediaPanel slug={slug} project={project} update={update} onAddSource={(id) => addSourceToProject(id)} onUpload={upload} uploading={uploading} />}
         {tab === 'props' && <Inspector project={project} selection={selection} time={time} update={update} actions={act} onSeek={seek} />}
         {tab === 'notes' && <NotesPanel project={project} time={time} selection={selection} update={update} onSeek={seek} composeSignal={compose} />}
         {tab === 'export' && <ExportPanel slug={slug} flush={flush} name={project.name} time={time} total={total} />}
@@ -324,7 +354,7 @@ export function Editor({ slug, onExit }: { slug: string; onExit: () => void }) {
           pps={pps}
           selection={selection}
           onSeek={seek}
-          onSelect={(s) => { setSelection(s); if (s && s.kind !== 'note') setTab((t) => (t === 'export' ? 'props' : t)); }}
+          onSelect={(s) => { setSelection(s); if (s) setTab(s.kind === 'note' ? 'notes' : 'props'); }}
           onRename={act.rename}
           onCheckpoint={checkpoint}
           onSetTransition={(id, type) => update((p) => ops.updateClip(p, id, { transition: type === 'cut' ? undefined : { type, duration: p.clips.find((c) => c.id === id)?.transition?.duration ?? 0.4 } }))}

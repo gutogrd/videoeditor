@@ -30,16 +30,8 @@ const Num = ({ value, onChange, step = 0.01, min, max }: { value: number; onChan
 
 /* ---------------- Projeto + fontes ---------------- */
 
-export function ProjectPanel({ slug, project, update, onAddSource, onUpload, uploading }: {
-  slug: string;
-  project: Project;
-  update: Update;
-  onAddSource: (sourceId: string) => void;
-  onUpload: (files: FileList) => void;
-  uploading: string | null;
-}) {
-  const input = useRef<HTMLInputElement>(null);
-  const [over, setOver] = useState(false);
+/** aba Projeto: nome, formato e briefing */
+export function ProjectInfoPanel({ project, update }: { project: Project; update: Update }) {
   const fmt = FORMATS.findIndex((f) => f.width === project.format.width && f.height === project.format.height);
   return (
     <div className="panel-scroll">
@@ -69,6 +61,23 @@ export function ProjectPanel({ slug, project, update, onAddSource, onUpload, upl
           />
         </label>
       </section>
+    </div>
+  );
+}
+
+/** aba Mídia: envio e lista das fontes (vídeo, imagem, áudio) */
+export function MediaPanel({ slug, project, update, onAddSource, onUpload, uploading }: {
+  slug: string;
+  project: Project;
+  update: Update;
+  onAddSource: (sourceId: string) => void;
+  onUpload: (files: FileList) => void;
+  uploading: string | null;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const [over, setOver] = useState(false);
+  return (
+    <div className="panel-scroll">
       <section>
         <h3>Mídia</h3>
         {!backend.canUpload && <p className="hint-box">Para adicionar vídeos, envie os brutos no chat do Claude. Eles aparecem aqui.</p>}
