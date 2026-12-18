@@ -135,7 +135,10 @@ in, out, volume, fadeIn?, fadeOut?, duck?, name?, track? }`.
 - `volume` 0 a 2 (1 = original); `fadeIn`/`fadeOut` em segundos; `track` 0 ou 1 (pista na timeline, só visual).
 - `duck: true` (música): abaixa a faixa enquanto há fala nos trechos de vídeo (compressor com a voz como chave).
   Na prévia é aproximado (×0,3 quando o tempo da fonte não está em `silences`).
-- Render: só quando há `audio` entra a mixagem nova (amix + limitador + loudnorm −14 LUFS); sem `audio`, o áudio é o de sempre.
+- Render em **dois passos** quando há `audio` (ou camada de vídeo com `mute: false`): 1) vídeo + voz dos trechos, como sempre,
+  num temporário; 2) um FFmpeg só de áudio mixa as faixas por cima da voz (duck, amix, limitador, loudnorm −14 LUFS) e junta ao
+  vídeo sem recodificar. Assim a memória não cresce com o número de faixas. Respeita `--from/--to`. Cancelar na fila mata o passo
+  em curso e apaga os temporários. Sem `audio`, o render é um passo só e o áudio é o de sempre.
 - `summary` lista a seção "Áudio" com todas as faixas.
 
 ## Animações (B-roll ilustrativo)

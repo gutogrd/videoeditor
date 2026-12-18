@@ -48,6 +48,8 @@ export interface RenderOptions {
   to?: number;
   /** vídeo com as camadas (gerado por renderLayers), que começa em `from` */
   overlayFile?: string;
+  /** cancelar: mata o processo em andamento e limpa os temporários */
+  signal?: AbortSignal;
 }
 
 export function buildRender(project: Project, dir: string, outFile: string, opts: RenderOptions = {}): RenderPlan {
@@ -142,7 +144,6 @@ export function buildRender(project: Project, dir: string, outFile: string, opts
   // camadas de vídeo (overlay, com ou sem alfa): o FFmpeg sobrepõe por faixa, ENTRE o vídeo base (com os textos) e as camadas
   // desenhadas pelo navegador (texto animado, imagens, componentes), que ficam sempre por cima. Posição/escala/opacidade/rotação
   // fixas e entrada/saída como fade; keyframes e as outras animações só existem na prévia.
-  const videoAudio: { idx: number; layer: VideoLayer }[] = [];
   const vlayers = (project.layers ?? [])
     .filter((l): l is VideoLayer => l.kind === 'video' && !l.hidden && l.end > l.start && l.start < total)
     .sort((x, y) => x.track - y.track || x.start - y.start);
@@ -171,7 +172,6 @@ export function buildRender(project: Project, dir: string, outFile: string, opts
       `[${v}][vl${j}]overlay=x='(main_w-overlay_w)/2+${n(tr.x)}':y='(main_h-overlay_h)/2+${n(tr.y)}':enable='between(t,${n(l.start)},${n(l.start + len)})':eof_action=pass:format=auto[${nv}]`,
     );
     v = nv;
-    if (l.mute === false && src.hasAudio) videoAudio.push({ idx, layer: l });
   });
   if (opts.overlayFile) {
     const ov = nInputs++;
@@ -179,57 +179,6 @@ export function buildRender(project: Project, dir: string, outFile: string, opts
     filters.push(`[${ov}:v]setpts=PTS-STARTPTS+${n(from)}/TB[ovl]`);
     filters.push(`[${v}][ovl]overlay=0:0:format=auto:eof_action=pass[vlay]`);
     v = 'vlay';
-  }
-
-  // faixas de áudio (música e efeitos) e áudio de camadas de vídeo não mudas: só entram quando existem;
-  // sem nenhum, a cadeia é a de sempre
-  if (opts.format !== 'png' && ((project.audio ?? []).length || videoAudio.length)) {
-    const tracks = (project.audio ?? []).filter((t) => project.sources.some((s) => s.id === t.sourceId) && t.out - t.in > 0.02 && t.start < total);
-    if (tracks.length || videoAudio.length) {
-      const keyN = tracks.filter((t) => t.duck).length;
-      if (keyN) filters.push(`[${a}]asplit=${1 + keyN}[avoice]${Array.from({ length: keyN }, (_, i) => `[akey${i}]`).join('')}`);
-      const voice = keyN ? 'avoice' : a;
-      const mix: string[] = [`[${voice}]`];
-      let ki = 0;
-      tracks.forEach((t, i) => {
-        const src = project.sources.find((x) => x.id === t.sourceId)!;
-        const idx = nInputs++;
-        args.push('-i', path.join(dir, src.file));
-        // áudio que passa do fim do vídeo é cortado
-        const len = Math.min(t.out - t.in, total - t.start);
-        const fi = Math.min(Math.max(0, t.fadeIn ?? 0), len);
-        const fo = Math.min(Math.max(0, t.fadeOut ?? 0), len);
-        const ms = Math.round(Math.max(0, t.start) * 1000);
-        const chain = [
-          `atrim=start=${n(t.in)}:end=${n(t.in + len)}`,
-          'asetpts=PTS-STARTPTS',
-          'aresample=48000',
-          'aformat=sample_fmts=fltp:channel_layouts=stereo',
-          `volume=${Math.min(2, Math.max(0, t.volume ?? 1))}`,
-        ];
-        if (fi > 0) chain.push(`afade=t=in:st=0:d=${n(fi)}`);
-        if (fo > 0) chain.push(`afade=t=out:st=${n(len - fo)}:d=${n(fo)}`);
-        if (ms > 0) chain.push(`adelay=${ms}|${ms}`);
-        const label = `at${i}`;
-        if (t.duck) {
-          filters.push(`[${idx}:a]${chain.join(',')}[${label}r]`);
-          filters.push(`[${label}r][akey${ki++}]sidechaincompress=threshold=0.06:ratio=4:attack=30:release=500[${label}]`);
-        } else filters.push(`[${idx}:a]${chain.join(',')}[${label}]`);
-        mix.push(`[${label}]`);
-      });
-      // áudio das camadas de vídeo (mute: false): entra como uma faixa, no início da camada
-      videoAudio.forEach(({ idx, layer: l }, i) => {
-        const len = Math.min(l.end, total) - l.start;
-        const ms = Math.round(Math.max(0, l.start) * 1000);
-        const label = `av${i}`;
-        filters.push(
-          `[${idx}:a]atrim=duration=${n(len)},asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${Math.min(2, Math.max(0, l.volume ?? 1))}${ms > 0 ? `,adelay=${ms}|${ms}` : ''}[${label}]`,
-        );
-        mix.push(`[${label}]`);
-      });
-      filters.push(`${mix.join('')}amix=inputs=${mix.length}:normalize=0:duration=first,alimiter=limit=0.95,loudnorm=I=-14:TP=-1.5,aresample=48000[amix]`);
-      a = 'amix';
-    }
   }
 
   // um quadro só: o áudio montado não tem saída, então vai para um sumidouro
@@ -252,6 +201,86 @@ export function buildRender(project: Project, dir: string, outFile: string, opts
     outFile,
   );
   return { args, duration: ranged ? to : total, tempFiles };
+}
+
+/** faixas de áudio válidas e camadas de vídeo com som: o que o segundo passo (só áudio) mixa por cima da voz */
+export function extraAudio(project: Project, total: number) {
+  const tracks = (project.audio ?? []).filter((t) => project.sources.some((s) => s.id === t.sourceId) && t.out - t.in > 0.02 && t.start < total);
+  const vlayers = (project.layers ?? []).filter(
+    (l): l is VideoLayer => l.kind === 'video' && !l.hidden && l.mute === false && l.end > l.start && l.start < total && !!project.sources.find((x) => x.id === l.sourceId)?.hasAudio,
+  );
+  return { tracks, vlayers, any: tracks.length + vlayers.length > 0 };
+}
+
+/**
+ * Segundo passo do render, só de áudio (evita o FFmpeg guardar quadros de vídeo na fila do filtergraph, que estourava a memória):
+ * entra o MP4 do passo 1 (vídeo + voz) e as faixas; sai o mesmo vídeo (copy) com a mixagem final.
+ * `from`/`to` = o recorte da timeline que o passo 1 já fez (o áudio do passo 1 começa em `from`).
+ */
+export function buildAudioPass(project: Project, dir: string, pass1: string, outFile: string, range: { from: number; to: number; total: number }): { args: string[]; duration: number } {
+  const n3 = n;
+  const { from, to, total } = range;
+  const rangeLen = to - from;
+  const { tracks, vlayers } = extraAudio(project, total);
+  const args: string[] = ['-y', '-hide_banner', '-i', pass1];
+  const filters: string[] = [];
+  const keyN = tracks.filter((t) => t.duck).length;
+  if (keyN) filters.push(`[0:a]asplit=${1 + keyN}[avoice]${Array.from({ length: keyN }, (_, i) => `[akey${i}]`).join('')}`);
+  const mix: string[] = [keyN ? '[avoice]' : '[0:a]'];
+  let nIn = 1;
+  let ki = 0;
+  tracks.forEach((t, i) => {
+    const src = project.sources.find((x) => x.id === t.sourceId)!;
+    // áudio que passa do fim do vídeo é cortado; o recorte (from/to) desloca e apara a faixa
+    const effEnd = Math.min(t.start + (t.out - t.in), total);
+    const cut = Math.max(0, from - t.start);
+    const startRel = Math.max(0, t.start - from);
+    const len = Math.min(effEnd - t.start - cut, rangeLen - startRel);
+    if (len <= 0.02) return;
+    const idx = nIn++;
+    args.push('-i', path.join(dir, src.file));
+    const fi = Math.max(0, t.fadeIn ?? 0) - cut;
+    const fo = Math.min(Math.max(0, t.fadeOut ?? 0), effEnd - t.start);
+    const ms = Math.round(startRel * 1000);
+    const chain = [
+      `atrim=start=${n3(t.in + cut)}:end=${n3(t.in + cut + len)}`,
+      'asetpts=PTS-STARTPTS',
+      'aresample=48000',
+      'aformat=sample_fmts=fltp:channel_layouts=stereo',
+      `volume=${Math.min(2, Math.max(0, t.volume ?? 1))}`,
+    ];
+    if (fi > 0.001) chain.push(`afade=t=in:st=0:d=${n3(fi)}`);
+    const foSt = effEnd - t.start - fo - cut;
+    if (fo > 0 && foSt + fo > 0.001) chain.push(`afade=t=out:st=${n3(Math.max(0, foSt))}:d=${n3(foSt < 0 ? fo + foSt : fo)}`);
+    if (ms > 0) chain.push(`adelay=${ms}|${ms}`);
+    const label = `at${i}`;
+    if (t.duck) {
+      filters.push(`[${idx}:a]${chain.join(',')}[${label}r]`);
+      filters.push(`[${label}r][akey${ki++}]sidechaincompress=threshold=0.06:ratio=4:attack=30:release=500[${label}]`);
+    } else filters.push(`[${idx}:a]${chain.join(',')}[${label}]`);
+    mix.push(`[${label}]`);
+  });
+  // áudio das camadas de vídeo (mute: false), como uma faixa a partir do início da camada
+  vlayers.forEach((l, i) => {
+    const src = project.sources.find((x) => x.id === l.sourceId)!;
+    const end = Math.min(l.end, total);
+    const cut = Math.max(0, from - l.start);
+    const startRel = Math.max(0, l.start - from);
+    const len = Math.min(end - l.start - cut, rangeLen - startRel);
+    if (len <= 0.02) return;
+    const idx = nIn++;
+    if (l.loop) args.push('-stream_loop', '-1');
+    args.push('-ss', n3(Math.max(0, l.in + cut)), '-t', n3(len + 0.2), '-i', path.join(dir, src.file));
+    const ms = Math.round(startRel * 1000);
+    const label = `av${i}`;
+    filters.push(
+      `[${idx}:a]atrim=duration=${n3(len)},asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${Math.min(2, Math.max(0, l.volume ?? 1))}${ms > 0 ? `,adelay=${ms}|${ms}` : ''}[${label}]`,
+    );
+    mix.push(`[${label}]`);
+  });
+  filters.push(`${mix.join('')}amix=inputs=${mix.length}:normalize=0:duration=first,alimiter=limit=0.95,loudnorm=I=-14:TP=-1.5,aresample=48000[amix]`);
+  args.push('-filter_complex', filters.join(';\n'), '-map', '0:v', '-map', '[amix]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', '-t', n3(rangeLen), '-progress', 'pipe:1', '-nostats', outFile);
+  return { args, duration: rangeLen };
 }
 
 function drawtext(t: TextOverlay, textFile: string, font: string | null, H: number): string {
@@ -296,24 +325,27 @@ export async function renderProject(
   const tmpDir = path.join(dir, '.tmp');
   fs.mkdirSync(tmpDir, { recursive: true });
   const cleanup: string[] = [];
-  // fases: camadas (se houver) → corte/FFmpeg → GIF (se pedido)
-  const phases = [hasLayers(project) ? 0.45 : 0, 1, fmt === 'gif' ? 0.25 : 0];
+  // fases: camadas (se houver) → corte/FFmpeg → GIF (se pedido) → mixagem de áudio (2º passo, só quando há faixas)
+  const extra = fmt === 'mp4' ? extraAudio(project, total) : { any: false };
+  const phases = [hasLayers(project) ? 0.45 : 0, 1, fmt === 'gif' ? 0.25 : 0, extra.any ? 0.11 : 0];
   const sum = phases.reduce((x, y) => x + y, 0);
   let done = 0;
-  const step = (i: number) => (p: number) => onProgress?.(Math.min(0.99, (done + phases[i] * p) / sum));
+  const step = (i: number) => (p: number) => onProgress?.(Math.min(0.99, (done + phases[i] * Math.min(1, p)) / sum));
+  let ok = false;
   try {
     let overlayFile: string | undefined;
     if (phases[0]) {
       overlayFile = path.join(tmpDir, `layers-${Date.now()}.mov`);
       cleanup.push(overlayFile);
-      await renderLayers(project, dir, overlayFile, { from, to, onProgress: step(0) });
+      await renderLayers(project, dir, overlayFile, { from, to, onProgress: step(0), signal: opts.signal });
       done += phases[0];
     }
-    const videoOut = fmt === 'gif' ? path.join(tmpDir, `gif-src-${Date.now()}.mp4`) : outFile;
-    if (fmt === 'gif') cleanup.push(videoOut);
+    // com faixas de áudio o passo 1 sai num temporário (vídeo + voz, como sempre); o passo 2 gera o arquivo final
+    const videoOut = fmt === 'gif' ? path.join(tmpDir, `gif-src-${Date.now()}.mp4`) : extra.any ? path.join(tmpDir, `pass1-${Date.now()}.mp4`) : outFile;
+    if (videoOut !== outFile) cleanup.push(videoOut);
     const plan = buildRender(project, dir, videoOut, { ...opts, format: fmt === 'png' ? 'png' : 'mp4', from, to: fmt === 'png' ? undefined : to, overlayFile });
     cleanup.push(...plan.tempFiles);
-    await runFfmpeg(plan.args, dir, (sec) => step(1)(sec / Math.max(0.1, plan.duration)));
+    await runFfmpeg(plan.args, dir, (sec) => step(1)(sec / Math.max(0.1, plan.duration)), opts.signal);
     done += phases[1];
     if (fmt === 'gif') {
       const w = Math.min(540, project.format.width);
@@ -321,17 +353,28 @@ export async function renderProject(
         ['-y', '-hide_banner', '-i', videoOut, '-filter_complex', `fps=15,scale=${w}:-2:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=sierra2_4a`, '-progress', 'pipe:1', '-nostats', outFile],
         dir,
         (sec) => step(2)(sec / Math.max(0.1, to - from)),
+        opts.signal,
       );
     }
+    if (extra.any) {
+      const pass2 = buildAudioPass(project, dir, videoOut, outFile, { from, to, total });
+      await runFfmpeg(pass2.args, dir, (sec) => step(3)(sec / Math.max(0.1, pass2.duration)), opts.signal);
+    }
     onProgress?.(1);
+    ok = true;
   } finally {
     cleanup.forEach((f) => fs.rmSync(f, { force: true }));
+    // cancelado ou com erro: não deixa arquivo final pela metade
+    if (!ok) fs.rmSync(outFile, { force: true });
   }
 }
 
-function runFfmpeg(args: string[], cwd: string, onSec?: (s: number) => void): Promise<void> {
+function runFfmpeg(args: string[], cwd: string, onSec?: (s: number) => void, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(new Error('cancelado'));
     const p = spawn('ffmpeg', args, { cwd });
+    const onAbort = () => p.kill('SIGKILL');
+    signal?.addEventListener('abort', onAbort, { once: true });
     let stderr = '';
     p.stderr.on('data', (d) => {
       stderr += d;
@@ -342,6 +385,10 @@ function runFfmpeg(args: string[], cwd: string, onSec?: (s: number) => void): Pr
       if (m && onSec) onSec(Number(m[m.length - 1].split('=')[1]) / 1e6);
     });
     p.on('error', reject);
-    p.on('close', (code) => (code === 0 ? resolve() : reject(new Error(stderr.split('\n').filter(Boolean).slice(-8).join('\n')))));
+    p.on('close', (code) => {
+      signal?.removeEventListener('abort', onAbort);
+      if (signal?.aborted) return reject(new Error('cancelado'));
+      return code === 0 ? resolve() : reject(new Error(stderr.split('\n').filter(Boolean).slice(-8).join('\n')));
+    });
   });
 }

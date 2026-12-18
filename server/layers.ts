@@ -56,7 +56,7 @@ export async function renderLayers(
   project: Project,
   dir: string,
   outFile: string,
-  { from, to, onProgress }: { from: number; to: number; onProgress?: (p: number) => void },
+  { from, to, onProgress, signal }: { from: number; to: number; onProgress?: (p: number) => void; signal?: AbortSignal },
 ): Promise<void> {
   const { width: W, height: H, fps } = project.format;
   const pageDir = await buildPage();
@@ -103,6 +103,7 @@ export async function renderLayers(
         await write(await shot());
       }
       if (errors.length) throw new Error('Erro na página das camadas: ' + errors[0]);
+      if (signal?.aborted) throw new Error('cancelado');
       onProgress?.((f - f0 + 1) / (f1 - f0));
     }
     ff.stdin.end();

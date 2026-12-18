@@ -18,6 +18,8 @@ export interface QueueJob {
 }
 
 const jobs: QueueJob[] = [];
+const aborts = new Map<string, AbortController>();
+const canceling = new Set<string>();
 let busy = false;
 
 export function listJobs(slug?: string) {
@@ -47,6 +49,11 @@ export function enqueue(slug: string, options: RenderOptions): QueueJob {
 export function cancel(id: string) {
   const j = jobs.find((x) => x.id === id);
   if (j && j.state === 'queued') j.state = 'canceled';
+  // em andamento: mata o FFmpeg do passo atual; o estado vira "canceled" quando o render termina de limpar
+  else if (j && j.state === 'running') {
+    canceling.add(j.id);
+    aborts.get(j.id)?.abort();
+  }
   return j;
 }
 
@@ -70,13 +77,20 @@ async function next() {
   try {
     // lê o projeto na hora de renderizar: pega as últimas edições
     const p = readProject(job.slug);
-    await renderProject(p, projectDir(job.slug), path.join(projectDir(job.slug), job.output), (x) => (job.progress = x), job.options);
+    const ac = new AbortController();
+    aborts.set(job.id, ac);
+    await renderProject(p, projectDir(job.slug), path.join(projectDir(job.slug), job.output), (x) => (job.progress = x), { ...job.options, signal: ac.signal });
     job.state = 'done';
     job.progress = 1;
   } catch (e: any) {
-    job.state = 'error';
-    job.error = String(e?.message ?? e);
+    if (canceling.has(job.id)) job.state = 'canceled';
+    else {
+      job.state = 'error';
+      job.error = String(e?.message ?? e);
+    }
   } finally {
+    aborts.delete(job.id);
+    canceling.delete(job.id);
     job.finishedAt = new Date().toISOString();
     busy = false;
     void next();
