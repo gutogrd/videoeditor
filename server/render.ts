@@ -33,6 +33,15 @@ const n = (x: number) => x.toFixed(3);
 
 const n6 = (x: number) => x.toFixed(6);
 
+/**
+ * Marcação de cor idêntica em TODO intermediário: se os pedaços tivessem marcações diferentes (bt709, sem marcação, só colorspace, bt601...),
+ * a passada final veria os quadros mudarem de propriedades no meio da lista concat e o FFmpeg reiniciaria o filtergraph.
+ * Os valores de YUV seguem como no render de filtergraph único (que não convertia a matriz); só a faixa (pc → tv) é convertida pelo
+ * `format=yuv420p` que vem antes, e o resultado é marcado como bt709 tv.
+ */
+const TAG_FILTER = 'setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709';
+const TAG_OUT = ['-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv'];
+
 /** opções de saída, como na fila de render do Remotion */
 export interface RenderOptions {
   /** mp4 (padrão), gif ou png (um quadro, no tempo `from`) */
@@ -92,7 +101,7 @@ export function normalizeArgs(project: Project, dir: string, clip: Clip, first: 
   const dur = count / fps;
   const ts = Math.round(fps * 1000);
   const filters = [
-    `[0:v]setpts=PTS-STARTPTS,fps=${fps},${clipFit(clip, W, H, fps, clipFrames, first)},setsar=1,format=yuv420p,` +
+    `[0:v]setpts=PTS-STARTPTS,fps=${fps},${clipFit(clip, W, H, fps, clipFrames, first)},setsar=1,format=yuv420p,${TAG_FILTER},` +
       `tpad=stop_mode=clone:stop_duration=1,trim=end_frame=${count},setpts=N/(${fps}*TB)[v]`,
     src.hasAudio
       ? `[0:a]asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${clip.volume ?? 1},apad,atrim=duration=${n6(dur)},asetpts=PTS-STARTPTS[a]`
@@ -103,7 +112,7 @@ export function normalizeArgs(project: Project, dir: string, clip: Clip, first: 
     '-ss', n6(clip.in + first / fps), '-t', n6(dur + 0.2), '-i', path.join(dir, src.file),
     '-filter_complex', filters.join(';\n'),
     '-map', '[v]', '-map', '[a]',
-    '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '10', '-pix_fmt', 'yuv420p', '-r', String(fps), '-video_track_timescale', String(ts),
+    '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '10', '-pix_fmt', 'yuv420p', ...TAG_OUT, '-r', String(fps), '-video_track_timescale', String(ts),
     '-c:a', 'pcm_s16le', '-ar', '48000', '-f', 'mov',
     '-progress', 'pipe:1', '-nostats',
     outFile,
@@ -115,13 +124,13 @@ function transitionArgs(type: string, fps: number, tail: string, head: string, d
   const dur = n6(d / fps);
   const ts = Math.round(fps * 1000);
   const filters = [
-    `[0:v][1:v]xfade=transition=${type}:duration=${dur}:offset=0,trim=start_frame=${lo}:end_frame=${hi},setpts=N/(${fps}*TB)[v]`,
+    `[0:v][1:v]xfade=transition=${type}:duration=${dur}:offset=0,trim=start_frame=${lo}:end_frame=${hi},setpts=N/(${fps}*TB),${TAG_FILTER}[v]`,
     `[0:a][1:a]acrossfade=d=${dur},atrim=start=${n6(lo / fps)}:end=${n6(hi / fps)},asetpts=PTS-STARTPTS[a]`,
   ];
   return [
     '-y', '-hide_banner', '-i', tail, '-i', head,
     '-filter_complex', filters.join(';\n'), '-map', '[v]', '-map', '[a]',
-    '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '10', '-pix_fmt', 'yuv420p', '-r', String(fps), '-video_track_timescale', String(ts),
+    '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '10', '-pix_fmt', 'yuv420p', ...TAG_OUT, '-r', String(fps), '-video_track_timescale', String(ts),
     '-c:a', 'pcm_s16le', '-ar', '48000', '-f', 'mov', '-progress', 'pipe:1', '-nostats', outFile,
   ];
 }
@@ -133,14 +142,14 @@ function chainJoinArgs(type: string | null, fps: number, acc: string, next: stri
   const filters =
     type && d > 0
       ? [
-          `[0:v][1:v]xfade=transition=${type}:duration=${dur}:offset=${n6((accFrames - d) / fps)},setpts=N/(${fps}*TB)[v]`,
+          `[0:v][1:v]xfade=transition=${type}:duration=${dur}:offset=${n6((accFrames - d) / fps)},setpts=N/(${fps}*TB),${TAG_FILTER}[v]`,
           `[0:a][1:a]acrossfade=d=${dur},asetpts=PTS-STARTPTS[a]`,
         ]
-      : [`[0:v][0:a][1:v][1:a]concat=n=2:v=1:a=1[v0][a]`, `[v0]setpts=N/(${fps}*TB)[v]`];
+      : [`[0:v][0:a][1:v][1:a]concat=n=2:v=1:a=1[v0][a]`, `[v0]setpts=N/(${fps}*TB),${TAG_FILTER}[v]`];
   return [
     '-y', '-hide_banner', '-i', acc, '-i', next,
     '-filter_complex', filters.join(';\n'), '-map', '[v]', '-map', '[a]',
-    '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '10', '-pix_fmt', 'yuv420p', '-r', String(fps), '-video_track_timescale', String(ts),
+    '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '10', '-pix_fmt', 'yuv420p', ...TAG_OUT, '-r', String(fps), '-video_track_timescale', String(ts),
     '-c:a', 'pcm_s16le', '-ar', '48000', '-f', 'mov', '-progress', 'pipe:1', '-nostats', outFile,
   ];
 }
@@ -277,7 +286,7 @@ export function buildFinalPass(
 ): { args: string[]; duration: number; tempFiles: string[] } {
   const { width: W, height: H, fps } = project.format;
   const { from, to, total } = range;
-  const args: string[] = ['-y', '-hide_banner', ...base.inputArgs];
+  const args: string[] = ['-y', '-hide_banner', '-reinit_filter', '0', ...base.inputArgs];
   const filters: string[] = [];
   const tempFiles: string[] = [];
   const duration = base.frames / fps;
@@ -518,6 +527,7 @@ export async function renderProject(
     cleanup.push(...plan.tempFiles);
     await runFfmpeg(plan.args, dir, (sec) => step(3)(sec / Math.max(0.1, plan.duration)), opts.signal);
     done += phases[3];
+    if (fmt !== 'png') await checkOutput(videoOut, base.frames, fps);
     // a base não é mais necessária
     fs.rmSync(seqDir, { recursive: true, force: true });
     if (fmt === 'gif') {
@@ -540,6 +550,23 @@ export async function renderProject(
     // cancelado ou com erro: não deixa arquivo final pela metade
     if (!ok) fs.rmSync(outFile, { force: true });
   }
+}
+
+/** confere o vídeo gerado: se faltar mais de 1 quadro o render falha (em vez de entregar um vídeo cortado); áudio mais longo que o vídeo só avisa */
+async function checkOutput(file: string, expected: number, fps: number): Promise<void> {
+  const probe = (args: string[]) =>
+    new Promise<string>((resolve, reject) => {
+      const p = spawn('ffprobe', ['-v', 'error', ...args, '-of', 'csv=p=0', file]);
+      let out = '';
+      p.stdout.on('data', (d) => (out += d));
+      p.on('error', reject);
+      p.on('close', () => resolve(out.trim()));
+    });
+  const got = Number((await probe(['-count_packets', '-select_streams', 'v:0', '-show_entries', 'stream=nb_read_packets'])).split(',')[0]);
+  if (Number.isFinite(got) && got < expected - 1) throw new Error(`render incompleto: ${got} de ${expected} quadros`);
+  const vd = Number(await probe(['-select_streams', 'v:0', '-show_entries', 'stream=duration']));
+  const ad = Number(await probe(['-select_streams', 'a:0', '-show_entries', 'stream=duration']));
+  if (Number.isFinite(vd) && Number.isFinite(ad) && ad > vd + 1 / fps) console.warn(`aviso: o áudio (${ad.toFixed(2)} s) é mais longo que o vídeo (${vd.toFixed(2)} s)`);
 }
 
 function runFfmpeg(args: string[], cwd: string, onSec?: (s: number) => void, signal?: AbortSignal): Promise<void> {
