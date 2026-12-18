@@ -15,6 +15,8 @@ interface Props {
   logo?: string;
   /** a prévia está tocando (camadas de vídeo tocam junto; senão ficam no quadro do cursor) */
   playing?: boolean;
+  /** volume só da prévia (0..1); não altera o projeto */
+  previewVolume?: number;
   /** camada selecionada (contorno na prévia) */
   selectedId?: string;
   onPick?: (id: string) => void;
@@ -26,7 +28,7 @@ export function activeLayers(project: Project, time: number) {
     .sort((a, b) => a.track - b.track);
 }
 
-export function LayerStage({ project, time, displayWidth, mediaUrl, logo, selectedId, onPick, playing }: Props) {
+export function LayerStage({ project, time, displayWidth, mediaUrl, logo, selectedId, onPick, playing, previewVolume }: Props) {
   const { width: W, height: H } = project.format;
   const scale = displayWidth / W;
   const layers = activeLayers(project, time);
@@ -44,7 +46,7 @@ export function LayerStage({ project, time, displayWidth, mediaUrl, logo, select
             data-layer={l.id}
             onPointerDown={onPick ? (e) => { e.stopPropagation(); onPick(l.id); } : undefined}
           >
-            <LayerBody layer={l} t={time - l.start} project={project} mediaUrl={mediaUrl} logo={logo} playing={!!playing} />
+            <LayerBody layer={l} t={time - l.start} project={project} mediaUrl={mediaUrl} logo={logo} playing={!!playing} pv={previewVolume ?? 1} />
           </div>
         );
       })}
@@ -52,7 +54,7 @@ export function LayerStage({ project, time, displayWidth, mediaUrl, logo, select
   );
 }
 
-function LayerBody({ layer, t, project, mediaUrl, logo, playing }: { layer: Layer; t: number; project: Project; mediaUrl: (f: string) => string; logo?: string; playing: boolean }) {
+function LayerBody({ layer, t, project, mediaUrl, logo, playing, pv }: { layer: Layer; t: number; project: Project; mediaUrl: (f: string) => string; logo?: string; playing: boolean; pv: number }) {
   const len = layer.end - layer.start;
   if (layer.kind === 'component') {
     const def = componentDef(layer.component);
@@ -64,7 +66,7 @@ function LayerBody({ layer, t, project, mediaUrl, logo, playing }: { layer: Laye
     if (!src) return null;
     return <img className="gcm-img" src={mediaUrl(src.file)} alt="" style={{ width: layer.width, transform: 'translate(-50%, -50%)', borderRadius: layer.radius ?? 0 }} />;
   }
-  if (layer.kind === 'video') return <VideoBody layer={layer} t={t} project={project} mediaUrl={mediaUrl} playing={playing} />;
+  if (layer.kind === 'video') return <VideoBody layer={layer} t={t} project={project} mediaUrl={mediaUrl} playing={playing} pv={pv} />;
   // texto
   const style: React.CSSProperties = {
     transform: 'translate(-50%, -50%)',
@@ -97,7 +99,7 @@ function LayerBody({ layer, t, project, mediaUrl, logo, playing }: { layer: Laye
 }
 
 /** vídeo como camada: <video> sincronizado com o cursor (seek ao pular, corrige se desviar mais de 0,1 s) */
-function VideoBody({ layer, t, project, mediaUrl, playing }: { layer: VideoLayer; t: number; project: Project; mediaUrl: (f: string) => string; playing: boolean }) {
+function VideoBody({ layer, t, project, mediaUrl, playing, pv }: { layer: VideoLayer; t: number; project: Project; mediaUrl: (f: string) => string; playing: boolean; pv: number }) {
   const ref = useRef<HTMLVideoElement>(null);
   const src = project.sources.find((s) => s.id === layer.sourceId);
   useEffect(() => {
@@ -107,7 +109,7 @@ function VideoBody({ layer, t, project, mediaUrl, playing }: { layer: VideoLayer
     const local = layer.in + (layer.loop && dur > 0 ? t % Math.max(0.1, dur - layer.in) : t);
     const want = Math.min(local, Math.max(0, dur - 0.04));
     v.muted = layer.mute !== false;
-    v.volume = Math.min(1, Math.max(0, layer.volume ?? 1));
+    v.volume = Math.min(1, Math.max(0, (layer.volume ?? 1) * pv));
     v.loop = !!layer.loop;
     if (Math.abs(v.currentTime - want) > (playing ? 0.1 : 0.02)) v.currentTime = want;
     if (playing && v.paused) v.play().catch(() => {});

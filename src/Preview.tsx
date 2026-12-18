@@ -13,6 +13,10 @@ interface Props {
   playing: boolean;
   onTime: (t: number) => void;
   onEnd: () => void;
+  /** volume só da prévia (0..1) */
+  previewVolume?: number;
+  /** largura atual do quadro, para a barra de controles acompanhar */
+  onStageWidth?: (w: number) => void;
 }
 
 /**
@@ -20,7 +24,8 @@ interface Props {
  * O relógio é próprio (requestAnimationFrame) e os vídeos são corrigidos quando se afastam dele.
  * As transições aparecem de forma aproximada (escurecendo); o render final usa as transições reais.
  */
-export function Preview({ slug, project, time, playing, onTime, onEnd }: Props) {
+export function Preview({ slug, project, time, playing, onTime, onEnd, previewVolume = 1, onStageWidth }: Props) {
+  const pv = Math.min(1, Math.max(0, previewVolume));
   const videos = useRef(new Map<string, HTMLVideoElement>());
   const stageRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -78,6 +83,7 @@ export function Preview({ slug, project, time, playing, onTime, onEnd }: Props) 
       const bh = el.clientHeight - 16;
       const s = Math.min(bw / W, bh / H);
       setStage({ w: Math.max(50, W * s), h: Math.max(50, H * s) });
+      onStageWidth?.(Math.max(50, W * s));
     });
     ro.observe(el);
     return () => ro.disconnect();
@@ -120,7 +126,7 @@ export function Preview({ slug, project, time, playing, onTime, onEnd }: Props) 
         continue;
       }
       const want = a.in + (t - a.start);
-      let vol = a.volume;
+      let vol = a.volume * pv;
       if (a.fadeIn) vol *= Math.min(1, (t - a.start) / a.fadeIn);
       if (a.fadeOut) vol *= Math.min(1, (a.start + len - t) / a.fadeOut);
       if (a.duck && voice) vol *= 0.3;
@@ -142,7 +148,7 @@ export function Preview({ slug, project, time, playing, onTime, onEnd }: Props) 
         if (!v.paused) v.pause();
         return;
       }
-      v.volume = Math.min(1, Math.max(0, cur.placed.clip.volume ?? 1));
+      v.volume = Math.min(1, Math.max(0, (cur.placed.clip.volume ?? 1) * pv));
       const drift = Math.abs(v.currentTime - cur.sourceTime);
       if (drift > (isPlaying ? 0.3 : 0.02)) v.currentTime = cur.sourceTime;
       if (isPlaying && v.paused) v.play().catch(() => {});
@@ -156,7 +162,7 @@ export function Preview({ slug, project, time, playing, onTime, onEnd }: Props) 
   useEffect(() => {
     if (!playing) sync(time, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [time, playing, placed, project.audio]);
+  }, [time, playing, placed, project.audio, pv]);
 
   // tocando: relógio próprio
   useEffect(() => {
@@ -273,7 +279,7 @@ export function Preview({ slug, project, time, playing, onTime, onEnd }: Props) 
           />
         ))}
         {overlay && <div className="dim" style={{ background: overlay.color, opacity: overlay.opacity }} />}
-        <LayerStage project={project} time={time} playing={playing} displayWidth={stage.w} mediaUrl={(f) => backend.mediaUrl(slug, f)} logo={logoFull} />
+        <LayerStage project={project} time={time} playing={playing} previewVolume={pv} displayWidth={stage.w} mediaUrl={(f) => backend.mediaUrl(slug, f)} logo={logoFull} />
         {loadingMedia && <div className="media-loading">carregando mídia…</div>}
         {fx && <div className="tr-chip">Transição · {fx.label}</div>}
         {texts.map((x) => (

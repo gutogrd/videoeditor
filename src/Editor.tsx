@@ -9,6 +9,7 @@ import * as ops from '../shared/ops';
 import { backend } from './backend';
 import { useProject } from './useProject';
 import { Preview } from './Preview';
+import { PlayerBar } from './PlayerBar';
 import { Timeline, type Selection } from './Timeline';
 import { ExportPanel, Inspector, MediaPanel, NotesPanel, ProjectInfoPanel } from './panels';
 
@@ -33,6 +34,9 @@ export function Editor({ slug, onExit }: { slug: string; onExit: () => void }) {
   const { project, update, checkpoint, undo, redo, flush, saveState, replaceFromServer } = useProject(slug, showToast);
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
+  const [pvVol, setPvVol] = useState(1); // volume só da prévia
+  const [pvMuted, setPvMuted] = useState(false);
+  const [stageW, setStageW] = useState(320);
   const [selection, setSelection] = useState<Selection>(null);
   const [tab, setTab] = useState<Tab>(() => {
     try {
@@ -294,7 +298,12 @@ export function Editor({ slug, onExit }: { slug: string; onExit: () => void }) {
       </header>
 
       <main className="center">
-        <Preview slug={slug} project={project} time={time} playing={playing} onTime={setTime} onEnd={() => setPlaying(false)} />
+        <Preview slug={slug} project={project} time={time} playing={playing} onTime={setTime} onEnd={() => setPlaying(false)} previewVolume={pvMuted ? 0 : pvVol} onStageWidth={setStageW} />
+        <PlayerBar
+          time={time} total={total} fps={fps} playing={playing} volume={pvVol} muted={pvMuted} stageW={stageW}
+          onToggle={() => setPlaying((x) => !x)} onSeek={seek}
+          onVolume={(v) => { setPvVol(v); setPvMuted(v === 0); }} onMute={() => { setPvMuted((m) => !m); if (pvVol === 0) setPvVol(1); }}
+        />
       </main>
 
       <aside className="right">

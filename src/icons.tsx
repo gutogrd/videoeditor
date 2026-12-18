@@ -26,6 +26,12 @@ const S = ({ size = 16, className, title, children }: P & { children: React.Reac
 
 // classes: .sec = traço secundário (apagado), .acc = acento teal (traço), .accf = acento teal (preenchido)
 export const Icon = {
+  first: (p: P) => <S {...p}><path d="M6 5v14" /><path className="accf" d="M18 6v12l-8.5-6L18 6Z" /></S>,
+  last: (p: P) => <S {...p}><path d="M18 5v14" /><path className="accf" d="M6 6v12l8.5-6L6 6Z" /></S>,
+  stepBack: (p: P) => <S {...p}><path d="M7 5v14" /><path className="acc" d="m18 6-8 6 8 6V6Z" /></S>,
+  stepFwd: (p: P) => <S {...p}><path d="M17 5v14" /><path className="acc" d="m6 6 8 6-8 6V6Z" /></S>,
+  volume: (p: P) => <S {...p}><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4v-5Z" /><path className="acc" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" /></S>,
+  mute: (p: P) => <S {...p}><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4v-5Z" /><path className="acc" d="m16 9.5 5 5m0-5-5 5" /></S>,
   play: (p: P) => <S {...p}><path className="accf" d="M8 5.5v13l10.5-6.5L8 5.5Z" /></S>,
   pause: (p: P) => <S {...p}><path className="acc" d="M9 6v12M15 6v12" strokeWidth={2.5} /></S>,
   cut: (p: P) => (
