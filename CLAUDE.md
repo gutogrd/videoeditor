@@ -13,7 +13,7 @@ FFmpeg faz a renderização.
 - `projects/<slug>/renders/`: MP4 exportados (fora do git).
 - `shared/timeline.ts`: cálculo de tempos (layout, transições, `locate`).
 - `shared/ops.ts`: operações de edição (cortar, aparar, remover silêncios…).
-- `server/render.ts`: monta o comando FFmpeg a partir do projeto.
+- `server/render.ts`: monta os comandos FFmpeg a partir do projeto (render em etapas, ver "Render em etapas" abaixo).
 - `scripts/cli.ts`: CLI (`npm run -s cli -- <comando>`).
 
 ## Fluxo de trabalho
@@ -140,6 +140,24 @@ in, out, volume, fadeIn?, fadeOut?, duck?, name?, track? }`.
   vídeo sem recodificar. Assim a memória não cresce com o número de faixas. Respeita `--from/--to`. Cancelar na fila mata o passo
   em curso e apaga os temporários. Sem `audio`, o render é um passo só e o áudio é o de sempre.
 - `summary` lista a seção "Áudio" com todas as faixas.
+
+## Render em etapas (memória baixa)
+
+O MP4 NÃO sai de um filtergraph único (isso crescia com o número de trechos e estourava a memória). `renderProject` faz, um FFmpeg por vez
+e cada um com no máximo 2 entradas:
+
+1. **Trechos**: cada pedaço de trecho vira um intermediário `.mov` em `projects/<slug>/.tmp/seq-*` (H.264 crf 10 ultrafast + PCM 48 kHz estéreo),
+   com o mesmo enquadramento de sempre (fit, zoom/zoomTo, volume, `anullsrc` se a fonte não tem áudio) e duração exata em QUADROS (`frameLayout`,
+   a partir de `layout()`; `-ss` de entrada, sem recorte na saída).
+2. **Junções**: cada transição é um intermediário (xfade + acrossfade entre a ponta do trecho anterior e o começo do seguinte, com a duração de
+   `effectiveTransition`); o que não tem transição é concatenado pelo demuxer concat, sem recodificar. Se um trecho for mais curto que as duas
+   transições dele, usa-se o caminho de emergência (acumula de dois em dois).
+3. **Passada final**: lê a lista concat (1 entrada) e aplica textos, camadas de vídeo e as camadas do navegador, gerando o MP4 (libx264 + AAC).
+4. **Áudio** (só com `audio` ou camada de vídeo com som): o passo de mixagem de sempre.
+
+`--from/--to` cortam já na etapa 1 (só se geram os trechos que tocam a janela; camadas, textos e faixas são deslocados para a janela).
+O progresso é por etapa (trechos 50%, junções 15%, final 30%, áudio 5%, sem contar as camadas do navegador) e os temporários são apagados
+no `finally` (erro ou cancelamento). A duração sai arredondada ao quadro da `layout()`.
 
 ## Animações (B-roll ilustrativo)
 
