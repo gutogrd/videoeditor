@@ -17,7 +17,7 @@ const TABS: { id: Tab; label: string; icon: keyof typeof Icon }[] = [
   { id: 'project', label: 'Projeto', icon: 'rename' },
   { id: 'media', label: 'Mídia', icon: 'video' },
   { id: 'props', label: 'Propriedades', icon: 'keyframe' },
-  { id: 'notes', label: 'Observações', icon: 'note' },
+  { id: 'notes', label: 'Prompt de edição', icon: 'note' },
   { id: 'export', label: 'Exportar', icon: 'export' },
 ];
 const tabKey = (slug: string) => `moviemate:tab:${slug}`;
